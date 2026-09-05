@@ -80,12 +80,15 @@ Punk attitude lives in the writing, not in grimdark visuals.
 - `src/utils/mobile.ts` - Mobile platform utilities
 - `capacitor.config.ts` - Native app configuration
 
-## Current State (2026-06-12)
-- **Build is GREEN:** `npx tsc -b` 0 errors, `npx eslint .` 0 problems, 187/187
-  tests pass. The `cleanup/reel-it-in` work is merged to `main` and pushed.
-- Live render path: `main.tsx` → `App.tsx` → `MainGameView`.
-- **Active work: finish the Phase A migration.** `TurnResolutionEngine` +
-  `SynergyManager` become the authoritative turn/synergy systems, replacing the
-  deprecated `turnProcessor`. See `TASKS.md` / `progress.md`.
+## Current State (2026-09-05)
+- **Build is GREEN:** `npx tsc -b` 0 errors, `npx eslint .` 0 problems, 425/425
+  tests, `npm run build` clean. `main` (`5c32f14`) is pushed.
+- Live render path: `main.tsx` → `App.tsx` → `MainGameView`. `TurnResolutionEngine`
+  IS the authoritative engine (Phase A finished June 2026; `TASKS.md`/`progress.md`
+  are its historical record).
+- **The single-city demo backlog is clear** as of 2026-08-01. The last arc landed the
+  guarantee-vs-door choice, room-quoted fees, priced promotion, faction reckonings and a
+  composed score. **Read `CURRENT_STATUS.md` first** — it is the session handoff: what
+  shipped, what is verified live vs. not, one loose branch, and the rules that bit.
 - Older docs in `docs/` (TOWN_*, DEVELOPMENT_PLAN phases) partially describe
   systems removed in the June 2026 cleanup — treat them as historical.
