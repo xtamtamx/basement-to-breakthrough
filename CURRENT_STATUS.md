@@ -7,13 +7,11 @@ historical Phase A records — that migration finished in June 2026.*
 ## Health (at `main` = `5c32f14`)
 
 - `npx tsc -b` 0 errors · `npx eslint .` 0 problems · **425/425 tests** · `npm run build` green
-- `main` is pushed and level with `origin/main`. Working tree clean.
-- **One loose end:** local branch `chore/node-22-pins` (`2c5c05a`, 2026-08-30, unpushed,
-  never merged) pins `.nvmrc` + `ci.yml` + `release.yml` from Node 20 → 22. Sensible
-  (Node 20 is past EOL) and only 4 lines, but **CI has not run on Node 22** — the local
-  machine is on Node 25, so pre-commit never exercised 22 either. Nit: `ci.yml`'s step
-  is still named "Use Node.js 20". Decision for the user: merge it (recommended), then
-  watch one CI run. Until then the checkout is back on `main`.
+- `main` is pushed and level with `origin/main`. Working tree clean. No stray branches.
+- **CI runs on Node 22** as of `1f4ffba` (+ label fix `d5dcaeb`) — the formerly unpushed
+  `chore/node-22-pins` branch was merged and pruned 2026-09-05; the first CI run on 22 is green.
+  One benign annotation remains: GitHub forces `actions/checkout@v4` / `setup-node@v4` onto Node 24
+  runners — bumping both to `@v5` silences it whenever convenient.
 - The iPhone (`F6D01FE3…`, UDID in memory) has build `5c32f14` **installed**; the
   final launch was refused only because the phone was locked. Unlock and tap the app.
 
