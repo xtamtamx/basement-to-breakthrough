@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAudio } from '@utils/audio';
 import { gameAudio } from '@utils/gameAudio';
+import { soundManager } from '@game/audio/SoundManager';
 import { useFxQuality } from '@utils/fxQuality';
 import { haptics } from '@utils/mobile';
 import { useGameStore } from '@stores/gameStore';
@@ -28,14 +29,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newVolume = parseFloat(e.target.value);
-    setVolume(newVolume);        // simpleAudio SFX
-    gameAudio.setMusicVolume(newVolume); // music bed + gameAudio SFX (separate manager)
+    setVolume(newVolume);              // simpleAudio SFX (persists 'audioVolume')
+    gameAudio.setMusicVolume(newVolume); // music bed + pathChoice stinger
+    soundManager.setLevel(newVolume);    // map-tap .wav clicks
     haptics.light();
   };
 
   const toggleSound = () => {
-    setEnabled(!enabled);        // simpleAudio SFX
-    gameAudio.setEnabled(!enabled); // music bed + gameAudio SFX (separate manager)
+    setEnabled(!enabled);           // simpleAudio SFX (persists 'audioEnabled')
+    gameAudio.setEnabled(!enabled);  // music bed + pathChoice stinger
+    soundManager.setEnabled(!enabled); // map-tap .wav clicks
     haptics.light();
   };
 

@@ -1,6 +1,7 @@
 // Enhanced audio manager for game sounds and music
 import { audio as baseAudio } from "./simpleAudio";
 import { env } from "../config/env";
+import { SLIDER_DEFAULT, musicGainFor, sfxGainFor, readSavedSlider, readSavedEnabled } from "./audioMix";
 
 import { devLog } from "./devLogger";
 
@@ -60,6 +61,8 @@ const MUSIC_TRACKS: Record<"chill" | "intense" | "festival", MusicTrack> = {
 class GameAudioManager {
   private context: AudioContext | null = null;
   private musicGainNode: GainNode | null = null;
+  /** The pathChoice stinger's bus — scaled by the same Settings slider as the bed. */
+  private sfxGainNode: GainNode | null = null;
   private musicScheduler: NodeJS.Timeout | null = null;
   private musicVoices = new Set<AudioScheduledSourceNode>();
   private nextStepTime = 0;
@@ -76,7 +79,8 @@ class GameAudioManager {
   // Guards every async continuation: bumped on start/stop/switch, so a decode
   // finishing after the player changed tracks cannot start a stale loop.
   private musicGeneration = 0;
-  private musicVolume = env.defaultMusicVolume;
+  /** The Settings slider (0–1); per-path trims live in audioMix. */
+  private sliderLevel = SLIDER_DEFAULT;
   private enabled = env.enableAudio;
   // Visual beat sync (e.g. the title-screen drummer): each scheduled drum step
   // fires these listeners AT the audio-clock time it sounds, so visuals lock to
@@ -98,12 +102,8 @@ class GameAudioManager {
         this.enabled = false;
         return;
       }
-      if (window.localStorage?.getItem("audioEnabled") === "false") this.enabled = false;
-      const savedVol = window.localStorage?.getItem("audioVolume");
-      if (savedVol != null) {
-        const v = parseFloat(savedVol);
-        if (!Number.isNaN(v)) this.musicVolume = Math.max(0, Math.min(1, v));
-      }
+      this.enabled = env.enableAudio && readSavedEnabled();
+      this.sliderLevel = readSavedSlider();
 
       const AudioContextClass =
         window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -114,12 +114,15 @@ class GameAudioManager {
       }
       this.musicGainNode = this.context.createGain();
       this.musicGainNode.connect(this.context.destination);
-      this.musicGainNode.gain.value = this.musicVolume;
+      this.musicGainNode.gain.value = musicGainFor(this.sliderLevel);
+      this.sfxGainNode = this.context.createGain();
+      this.sfxGainNode.connect(this.context.destination);
+      this.sfxGainNode.gain.value = sfxGainFor(this.sliderLevel);
 
-      // iOS/Capacitor start every AudioContext 'suspended' until a user gesture.
-      // This is a SEPARATE context from simpleAudio's, so it needs its OWN resume
-      // on first interaction — otherwise the music bed + gameAudio SFX stay silent
-      // for the whole session.
+      // Browsers with an autoplay gate (desktop Chrome) start the context 'suspended'
+      // until a user gesture. (The Capacitor shell allows playback without one, so on
+      // the phone the context is already running here.) This is a SEPARATE context from
+      // simpleAudio's, so it needs its OWN resume on first interaction.
       const resumeOnGesture = () => {
         this.resume();
         document.removeEventListener("pointerdown", resumeOnGesture);
@@ -175,37 +178,6 @@ class GameAudioManager {
     this.safePlay(() => baseAudio.achievement());
   }
 
-  gentrificationWarning() {
-    // Ominous sound
-    if (!this.context || !this.enabled) return;
-
-    try {
-      const oscillator = this.context.createOscillator();
-      const gainNode = this.context.createGain();
-
-      oscillator.connect(gainNode);
-      gainNode.connect(this.context.destination);
-
-      oscillator.type = "sawtooth";
-      oscillator.frequency.setValueAtTime(100, this.context.currentTime);
-      oscillator.frequency.linearRampToValueAtTime(
-        50,
-        this.context.currentTime + 0.5,
-      );
-
-      gainNode.gain.setValueAtTime(0.2, this.context.currentTime);
-      gainNode.gain.exponentialRampToValueAtTime(
-        0.01,
-        this.context.currentTime + 0.5,
-      );
-
-      oscillator.start(this.context.currentTime);
-      oscillator.stop(this.context.currentTime + 0.5);
-    } catch (error) {
-      devLog.warn("Gentrification warning sound error:", error);
-    }
-  }
-
   pathChoice() {
     // Decision sound - two notes
     if (!this.context || !this.enabled) return;
@@ -215,7 +187,7 @@ class GameAudioManager {
       const gainNode = this.context!.createGain();
 
       oscillator.connect(gainNode);
-      gainNode.connect(this.context!.destination);
+      gainNode.connect(this.sfxGainNode ?? this.context!.destination);
 
       oscillator.type = "sine";
       oscillator.frequency.setValueAtTime(
@@ -529,10 +501,9 @@ class GameAudioManager {
   }
 
   setMusicVolume(volume: number) {
-    this.musicVolume = Math.max(0, Math.min(1, volume));
-    if (this.musicGainNode) {
-      this.musicGainNode.gain.value = this.musicVolume;
-    }
+    this.sliderLevel = Math.max(0, Math.min(1, volume));
+    if (this.musicGainNode) this.musicGainNode.gain.value = musicGainFor(this.sliderLevel);
+    if (this.sfxGainNode) this.sfxGainNode.gain.value = sfxGainFor(this.sliderLevel);
   }
 
   /** Resume the (autoplay-policy-)suspended context. Safe to call repeatedly. */
@@ -564,122 +535,6 @@ class GameAudioManager {
       this.resume();
       if (this.currentTrackType) this.startBackgroundMusic(this.currentTrackType);
     }
-  }
-
-  // UI feedback sounds
-  buttonHover() {
-    if (!this.context || !this.enabled) return;
-
-    const oscillator = this.context.createOscillator();
-    const gainNode = this.context.createGain();
-
-    oscillator.connect(gainNode);
-    gainNode.connect(this.context.destination);
-
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(1200, this.context.currentTime);
-
-    gainNode.gain.setValueAtTime(0.05, this.context.currentTime);
-    gainNode.gain.exponentialRampToValueAtTime(
-      0.01,
-      this.context.currentTime + 0.05,
-    );
-
-    oscillator.start(this.context.currentTime);
-    oscillator.stop(this.context.currentTime + 0.05);
-  }
-
-  modalOpen() {
-    if (!this.context || !this.enabled) return;
-
-    // Swoosh sound
-    const oscillator = this.context.createOscillator();
-    const gainNode = this.context.createGain();
-
-    oscillator.connect(gainNode);
-    gainNode.connect(this.context.destination);
-
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(200, this.context.currentTime);
-    oscillator.frequency.exponentialRampToValueAtTime(
-      800,
-      this.context.currentTime + 0.1,
-    );
-
-    gainNode.gain.setValueAtTime(0.2, this.context.currentTime);
-    gainNode.gain.exponentialRampToValueAtTime(
-      0.01,
-      this.context.currentTime + 0.1,
-    );
-
-    oscillator.start(this.context.currentTime);
-    oscillator.stop(this.context.currentTime + 0.1);
-  }
-
-  modalClose() {
-    if (!this.context || !this.enabled) return;
-
-    // Reverse swoosh
-    const oscillator = this.context.createOscillator();
-    const gainNode = this.context.createGain();
-
-    oscillator.connect(gainNode);
-    gainNode.connect(this.context.destination);
-
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(800, this.context.currentTime);
-    oscillator.frequency.exponentialRampToValueAtTime(
-      200,
-      this.context.currentTime + 0.1,
-    );
-
-    gainNode.gain.setValueAtTime(0.2, this.context.currentTime);
-    gainNode.gain.exponentialRampToValueAtTime(
-      0.01,
-      this.context.currentTime + 0.1,
-    );
-
-    oscillator.start(this.context.currentTime);
-    oscillator.stop(this.context.currentTime + 0.1);
-  }
-
-  // Festival sounds
-  festivalAmbience() {
-    if (!this.context || !this.enabled) return;
-
-    // Crowd noise simulation
-    const noiseBuffer = this.context.createBuffer(
-      1,
-      this.context.sampleRate * 2,
-      this.context.sampleRate,
-    );
-    const output = noiseBuffer.getChannelData(0);
-
-    for (let i = 0; i < noiseBuffer.length; i++) {
-      output[i] = Math.random() * 2 - 1;
-    }
-
-    const noise = this.context.createBufferSource();
-    const filter = this.context.createBiquadFilter();
-    const gainNode = this.context.createGain();
-
-    noise.buffer = noiseBuffer;
-    noise.loop = true;
-
-    noise.connect(filter);
-    filter.connect(gainNode);
-    gainNode.connect(this.context.destination);
-
-    filter.type = "bandpass";
-    filter.frequency.value = 1000;
-    filter.Q.value = 0.5;
-
-    gainNode.gain.setValueAtTime(0, this.context.currentTime);
-    gainNode.gain.linearRampToValueAtTime(0.1, this.context.currentTime + 1);
-    gainNode.gain.linearRampToValueAtTime(0, this.context.currentTime + 5);
-
-    noise.start(this.context.currentTime);
-    noise.stop(this.context.currentTime + 5);
   }
 }
 

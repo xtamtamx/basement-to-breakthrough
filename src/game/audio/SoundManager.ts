@@ -1,3 +1,5 @@
+import { clickGainFor, readSavedEnabled, readSavedSlider } from "../../utils/audioMix";
+
 export interface SoundDefinition {
   path: string;
   volume?: number;
@@ -20,16 +22,11 @@ export class SoundManager {
   };
 
   private constructor() {
-    // Check if sounds are enabled in localStorage
-    const savedEnabled = localStorage.getItem("soundEnabled");
-    if (savedEnabled !== null) {
-      this.enabled = savedEnabled === "true";
-    }
-
-    const savedVolume = localStorage.getItem("soundVolume");
-    if (savedVolume !== null) {
-      this.globalVolume = parseFloat(savedVolume);
-    }
+    // The Settings toggle + slider are the single source of truth (same persisted
+    // keys as simpleAudio and gameAudio). This path used to keep its own keys,
+    // which nothing in the UI ever wrote — so Sound OFF still clicked on every tap.
+    this.enabled = readSavedEnabled();
+    this.globalVolume = clickGainFor(readSavedSlider());
 
     // Preload essential sounds
     this.preloadSounds();
@@ -113,16 +110,15 @@ export class SoundManager {
 
   setEnabled(enabled: boolean) {
     this.enabled = enabled;
-    localStorage.setItem("soundEnabled", enabled.toString());
   }
 
   isEnabled(): boolean {
     return this.enabled;
   }
 
-  setGlobalVolume(volume: number) {
-    this.globalVolume = Math.max(0, Math.min(1, volume));
-    localStorage.setItem("soundVolume", this.globalVolume.toString());
+  /** Takes the Settings slider value (0–1); the click trim is applied here. */
+  setLevel(slider: number) {
+    this.globalVolume = clickGainFor(slider);
 
     // Update volume for all loaded sounds
     this.sounds.forEach((audio, key) => {
