@@ -611,7 +611,7 @@ code, pre {
 @media (orientation: landscape) and (max-height: 500px) {
   :root { --nav-h: 42px; }
 
-  .snes-hud-btn { height: 40px; min-width: 40px; }
+  /* The 40px .snes-hud-btn override lives in snes.css (after its base rule). */
 
   .mobile-bottom-nav__row {
     height: 40px !important;
@@ -635,10 +635,10 @@ code, pre {
   }
 
   .mobile-bottom-nav__badge {
-    font-size: 8px !important;
-    min-width: 12px !important;
-    height: 12px !important;
-    padding: 0 2px !important;
+    font-size: 11px !important;
+    min-width: 16px !important;
+    height: 16px !important;
+    padding: 0 3px !important;
   }
 
   /* "More" panel sits flush on top of the bottom bar. */

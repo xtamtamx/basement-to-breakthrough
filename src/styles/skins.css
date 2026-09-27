@@ -116,7 +116,9 @@
 [data-skin="balanced"] .snes-btn--ghost { background: transparent; color: var(--snes-ink); }
 [data-skin="balanced"] .snes-btn--cyan { background: var(--snes-cyan); color: #f7efe0; }
 [data-skin="balanced"] .snes-btn--green { background: var(--snes-green); color: #f7efe0; }
-[data-skin="balanced"] .snes-btn--gold { background: var(--snes-gold); color: #1e1509; }
+[data-skin="balanced"] .snes-btn--gold { background: var(--snes-gold); color: var(--skin-on-gold); }
+/* Danger → outlined in red on paper, so it never reads as the (also red) primary. */
+[data-skin="balanced"] .snes-btn--danger { background: var(--snes-bg); color: var(--snes-red); border-color: var(--snes-red); }
 [data-skin="balanced"] .snes-btn:active,
 [data-skin="balanced"] .snes-hud-btn:active,
 [data-skin="balanced"] .snes-close:active { transform: translate(1px, 2px); box-shadow: 1px 1px 0 rgba(0,0,0,0.3); }
@@ -153,8 +155,9 @@
   appearance: none;
 }
 [data-skin="balanced"] select option { color: #211c16; background: #ece2cd; }
-/* Range sliders (ticket price, volume) — marker-red thumb + inked track. */
-[data-skin="balanced"] input[type="range"] {
+/* Native range inputs — marker-red thumb + inked track. The pixel .snes-slider
+   (ticket price, volume) draws its own track in snes.css, so it is excluded. */
+[data-skin="balanced"] input[type="range"]:not(.snes-slider) {
   accent-color: var(--snes-magenta);
   background: var(--snes-bg-2);
   border: 2px solid var(--snes-ink);
@@ -196,7 +199,7 @@
 
   --snes-magenta: #cf1852;   /* spray-can pink-red — primary */
   --snes-cyan: #1b6c8b;      /* photocopy blue */
-  --snes-gold: #9a6a0d;      /* highlighter ochre */
+  --snes-gold: #92640c;      /* highlighter ochre (was #9a6a0d; darkened for 4.5:1 cream-on-gold) */
   --snes-green: #2c6a26;     /* stencil green */
   --snes-purple: #67386f;    /* fans */
   --snes-red: #bf2416;       /* spray red */
@@ -279,8 +282,10 @@
   color: var(--snes-ink);
   box-shadow: none;
 }
+/* A 3px rule, drawn as a 2px border + 1px inset so the bar keeps the same box
+   height as the other skins (HUD = 48px). */
 [data-skin="pure-diy"] .snes-bar--top,
-[data-skin="diy-leaning"] .snes-bar--top { border-bottom: 3px solid var(--snes-ink); }
+[data-skin="diy-leaning"] .snes-bar--top { border-bottom: 2px solid var(--snes-ink); box-shadow: inset 0 -1px 0 0 var(--snes-ink); }
 [data-skin="pure-diy"] .snes-bar--bottom,
 [data-skin="diy-leaning"] .snes-bar--bottom { border-top: 3px solid var(--snes-ink); }
 /* Chips → cut-out ticket scraps, slightly askew (alternating tilt). */
@@ -320,7 +325,7 @@
 [data-skin="pure-diy"] .snes-btn--green,
 [data-skin="diy-leaning"] .snes-btn--green { background: var(--snes-green); color: #f4efe6; }
 [data-skin="pure-diy"] .snes-btn--gold,
-[data-skin="diy-leaning"] .snes-btn--gold { background: var(--snes-gold); color: #1a1205; }
+[data-skin="diy-leaning"] .snes-btn--gold { background: var(--snes-gold); color: var(--skin-on-gold); }
 [data-skin="pure-diy"] .snes-btn--danger,
 [data-skin="diy-leaning"] .snes-btn--danger { background: var(--snes-red); color: #f4efe6; }
 [data-skin="pure-diy"] .snes-btn:active,
@@ -383,8 +388,8 @@
   border: 2px solid var(--snes-ink); border-radius: 0;
   font-family: var(--skin-zine-body); -webkit-appearance: none; appearance: none;
 }
-[data-skin="pure-diy"] input[type="range"],
-[data-skin="diy-leaning"] input[type="range"] { accent-color: var(--snes-magenta); height: 12px; }
+[data-skin="pure-diy"] input[type="range"]:not(.snes-slider),
+[data-skin="diy-leaning"] input[type="range"]:not(.snes-slider) { accent-color: var(--snes-magenta); height: 12px; }
 [data-skin="pure-diy"] ::-webkit-scrollbar-track,
 [data-skin="diy-leaning"] ::-webkit-scrollbar-track { background: var(--snes-bg-2); border: 2px solid var(--snes-ink); }
 [data-skin="pure-diy"] ::-webkit-scrollbar-thumb,
@@ -410,7 +415,7 @@
   --snes-magenta: #0b5cd6;   /* ticketing blue — primary */
   --snes-cyan: #0a7ea4;      /* info blue */
   --snes-gold: #b6881a;      /* premium gold */
-  --snes-green: #1a8f4c;     /* money green */
+  --snes-green: #167941;     /* money green — darkest paper (bg-3) still 4.64:1 (was #1a8f4c, 3.52–4.14:1) */
   --snes-purple: #6b4fbf;    /* fans violet */
   --snes-red: #d0021b;       /* fee red */
 }
@@ -427,7 +432,7 @@
 
   --snes-magenta: #1f5fc0;   /* softened corporate blue */
   --snes-cyan: #2079a0;
-  --snes-gold: #a67c18;
+  --snes-gold: #967016;      /* was #a67c18; darkened for 4.5:1 white-on-gold */
   --snes-green: #298a4e;
   --snes-purple: #6a4bb0;
   --snes-red: #c62438;
@@ -444,6 +449,8 @@
   --skin-on-gold: #ffffff;
   --skin-barcode: repeating-linear-gradient(90deg, var(--snes-ink) 0 2px, transparent 2px 3px, var(--snes-ink) 3px 4px, transparent 4px 6px);
 }
+/* full-sellout's premium gold is bright: navy ink on it is 4.88:1, white only 3.22:1. */
+[data-skin="full-sellout"] { --skin-on-gold: var(--snes-ink); }
 [data-skin="corporate-leaning"] .snes-title,
 [data-skin="corporate-leaning"] .snes-modal__title,
 [data-skin="corporate-leaning"] .snes-pixel,
@@ -533,7 +540,7 @@
 [data-skin="corporate-leaning"] .snes-btn--green,
 [data-skin="full-sellout"] .snes-btn--green { background: var(--snes-green); color: #ffffff; border-color: var(--snes-green); }
 [data-skin="corporate-leaning"] .snes-btn--gold,
-[data-skin="full-sellout"] .snes-btn--gold { background: var(--snes-gold); color: #ffffff; border-color: var(--snes-gold); }
+[data-skin="full-sellout"] .snes-btn--gold { background: var(--snes-gold); color: var(--skin-on-gold); border-color: var(--snes-gold); }
 [data-skin="corporate-leaning"] .snes-btn--danger,
 [data-skin="full-sellout"] .snes-btn--danger { background: var(--snes-red); color: #ffffff; border-color: var(--snes-red); }
 [data-skin="corporate-leaning"] .snes-btn:active,
@@ -578,8 +585,8 @@
   border: 1px solid var(--snes-line); border-radius: 3px;
   font-family: var(--skin-corp); -webkit-appearance: none; appearance: none;
 }
-[data-skin="corporate-leaning"] input[type="range"],
-[data-skin="full-sellout"] input[type="range"] { accent-color: var(--snes-magenta); height: 6px; }
+[data-skin="corporate-leaning"] input[type="range"]:not(.snes-slider),
+[data-skin="full-sellout"] input[type="range"]:not(.snes-slider) { accent-color: var(--snes-magenta); height: 6px; }
 [data-skin="corporate-leaning"] ::-webkit-scrollbar-track,
 [data-skin="full-sellout"] ::-webkit-scrollbar-track { background: var(--snes-bg-2); border: none; }
 [data-skin="corporate-leaning"] ::-webkit-scrollbar-thumb,

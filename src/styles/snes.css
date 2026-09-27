@@ -30,13 +30,17 @@
   --snes-ink: #ffffff;      /* primary text */
   --snes-ink-dim: #b9b3d6;  /* secondary text (lavender-gray) */
   --snes-ink-mute: #6f6796; /* muted text */
+  /* Text sitting on an accent fill (magenta/cyan/green chips, active tabs).
+     Skins may retune it; call sites use var(--skin-on-accent, #f7efe0). */
+  --skin-on-accent: #f7efe0;
 
   --snes-font: 'Press Start 2P', ui-monospace, monospace;
 
   /* Spacing scale — snap paddings/gaps to these instead of free-handing px. */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
-  /* Pixel-type scale. 9px is the LEGIBILITY FLOOR for Press Start 2P (a ~1px
-     stroke below that is illegible + fails contrast); never set pixel text < --t-xs. */
+  /* Type scale. --t-sm (11px) is the FLOOR for pixel/display-font text (chips,
+     badges, tabs, buttons, .snes-pixel labels) — never set it smaller.
+     --t-xs (9px) is only for Inter helper lines, never pixel text. */
   --t-xs: 9px; --t-sm: 11px; --t-md: 12px; --t-lg: 14px; --t-xl: 16px;
 }
 
@@ -110,7 +114,7 @@
     0 0 0 2px var(--snes-void);
 }
 .snes-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.snes-btn--sm { font-size: 9px; padding: 9px 12px; }
+.snes-btn--sm { font-size: var(--t-sm); padding: 9px 12px; }
 .snes-btn--cyan { background: var(--snes-cyan); color: #062a36; }
 .snes-btn--gold { background: var(--snes-gold); color: #3a2e00; }
 .snes-btn--green { background: var(--snes-green); color: #062418; }
@@ -124,7 +128,7 @@
 /* Stat chip — money / star / fans readouts. */
 .snes-chip {
   font-family: var(--snes-font);
-  font-size: 9px;
+  font-size: var(--t-sm);
   letter-spacing: 0;
   -webkit-font-smoothing: none;
   display: inline-flex;
@@ -141,7 +145,7 @@
 /* Badge — small count / tag. */
 .snes-badge {
   font-family: var(--snes-font);
-  font-size: 8px;
+  font-size: var(--t-sm);
   letter-spacing: 0;
   -webkit-font-smoothing: none;
   background: var(--snes-magenta);
@@ -154,7 +158,7 @@
 /* Nav / segmented tabs. */
 .snes-tab {
   font-family: var(--snes-font);
-  font-size: 8px;
+  font-size: var(--t-sm);
   letter-spacing: 0;
   text-transform: uppercase;
   -webkit-font-smoothing: none;
@@ -224,7 +228,7 @@
 @keyframes snes-overlay-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes snes-sheet-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 /* Shared modal header + 44px close button (used by the <SnesModal> shell). */
-.snes-modal__header { flex-shrink: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s2); margin-bottom: var(--s3); }
+.snes-modal__header { flex-shrink: 0; display: flex; align-items: center; min-height: 44px; justify-content: space-between; gap: var(--s2); margin-bottom: var(--s3); }
 .snes-modal__title { font-family: var(--snes-font); font-size: var(--t-lg); line-height: 1.3; color: var(--snes-magenta); margin: 0; letter-spacing: 0; text-shadow: 2px 2px 0 var(--snes-void); }
 .snes-close { width: 44px; height: 44px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
   background: var(--snes-bg-2); color: var(--snes-ink-dim); border: 2px solid var(--snes-void);
@@ -238,6 +242,12 @@
   box-shadow: inset 1px 1px 0 var(--snes-edge-lt); border-radius: 0; cursor: pointer;
   transition: transform 0.04s steps(1); }
 .snes-hud-btn:active { transform: translate(1px, 1px); }
+/* Short landscape (the phone frame): 40px keys keep the HUD at 3+40+3+2 = 48px.
+   Lives here, after the base rule — in index.css it lost the cascade (index.css
+   loads before this file). */
+@media (orientation: landscape) and (max-height: 500px) {
+  .snes-hud-btn { height: 40px; min-width: 40px; }
+}
 
 .game-hud__center { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 6px; color: var(--snes-magenta); font-size: var(--t-sm); }
 .game-hud__city { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 120px; }
@@ -245,12 +255,16 @@
 .game-hud__turn { min-width: 0; max-width: 180px; overflow: hidden; white-space: nowrap; font-size: var(--t-sm); }
 .game-hud__stake { color: var(--snes-magenta); }
 .game-hud__next { position: relative; height: 40px; min-width: 116px; flex: 0 0 auto; padding: 0 10px; white-space: nowrap; font-size: var(--t-sm); }
-.game-hud__show-count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; display: grid; place-items: center; padding: 0 3px; background: var(--snes-green); color: #fff; border: 2px solid var(--snes-void); font-size: var(--t-xs); }
+.game-hud__show-count { position: absolute; top: -4px; right: -6px; min-width: 20px; height: 20px; display: grid; place-items: center; padding: 0 3px; background: var(--snes-green); color: #fff; border: 2px solid var(--snes-void); font-size: var(--t-sm); }
 
 @media (max-width: 950px) {
-  .game-hud__city-name { display: none; }
   .game-hud__city { flex: 0 0 auto; }
   .game-hud__turn { max-width: 150px; }
+}
+/* Too narrow for pin + name: drop the whole slot so no bare pin is left behind
+   (the 120px ellipsis above already guards long names at wider widths). */
+@media (max-width: 760px) {
+  .game-hud__city { display: none; }
 }
 
 /* Chunky stepped progress bar. */
@@ -278,8 +292,9 @@ input[type='range'], input[type='checkbox'], input[type='radio'], progress { acc
    The element box is a transparent 44px touch strip; the 12px visual track is
    drawn on the track pseudo-elements. Call sites pass the dynamic fill gradient
    via an inline `--snes-slider-fill` custom property (inherited by the pseudos).
-   Selector includes input[type=range] so it outranks the per-skin
-   `[data-skin] input[type="range"]` height/background/border rules in skins.css. */
+   This selector (0,2,1) only TIES the per-skin `[data-skin] input[type="range"]`
+   rules, and skins.css loads later — so those skin rules exclude .snes-slider
+   with :not(.snes-slider) rather than relying on specificity here. */
 input[type='range'].snes-slider { -webkit-appearance: none; appearance: none;
   min-height: 44px; margin: 0; padding: 0; background: transparent; border: none;
   border-radius: 0; cursor: pointer; }
