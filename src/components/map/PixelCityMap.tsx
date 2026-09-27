@@ -6,7 +6,9 @@
  * on a lawn. Real pixel-art sprites (houses-sprite-sheet buildings, grasslands
  * trees; rects verified by bbox detection) composited over a procedural ground
  * in one per-city palette. Pinch / wheel / button ZOOM. The static world bakes
- * once to an offscreen canvas; only townsfolk + venue markers + signposts redraw.
+ * once to an offscreen canvas; only townsfolk + buildings + show crowds redraw.
+ * Wayfinding (plates, names, district labels, off-screen chevrons) is a
+ * screen-space overlay drawn after the post-FX — geometry lives in mapMarkers.
  */
 
 import React, {
@@ -17,6 +19,7 @@ import React, {
   useState,
 } from 'react';
 import { useGameStore } from '@stores/gameStore';
+import { useUiHandoff } from '@stores/uiHandoffStore';
 import { haptics } from '@utils/mobile';
 import { soundManager } from '@/game/audio/SoundManager';
 import { CityThemeKey, District, Venue, VenueType } from '@game/types';
@@ -32,13 +35,20 @@ import {
 } from './townAtlas';
 import { GENERATED_SPRITES } from './generatedAtlas';
 import { MapFXLayer, type SurgePoint } from '@components/effects/MapFXLayer';
-import { PixelIcon } from '@components/ui/PixelIcon';
+import { PixelIcon, getPixelGlyph } from '@components/ui/PixelIcon';
 import { MapCompositor } from '@components/effects/MapCompositor';
 import { useFxQuality } from '@utils/fxQuality';
 import { getCityShops, CityShop, ShopKind } from '@game/world/cityShops';
 import { getCityLandmarks, metaProgressValue, CityLandmark, LandmarkKind } from '@game/world/landmarks';
 import { unlockedVenues } from '@game/world/venueProgression';
 import { metaProgressionManager } from '@game/mechanics/MetaProgressionManager';
+import { dayJobSystem } from '@game/mechanics/DayJobSystem';
+import { runManager } from '@game/mechanics/RunManager';
+import {
+  CHEVRON_ROWS, type ChevronDir, LANDMARK_GLYPH, type Rect, SHOP_GLYPH, SPR, type TapLayout, type TapTarget, VENUE_GLYPH, type VenueShowState,
+  drawPixelGlyph, edgePoint, fitGlyph, intersectRect, nudgeRect, placeLabels, plateAnchor, rectContains, rectInside,
+  rectsOverlap, resolveTap, shortVenueName, spriteRectWorld, venueShowStates,
+} from './mapMarkers';
 
 interface PixelCityMapProps {
   onDistrictClick?: (district: District) => void;
@@ -49,6 +59,27 @@ interface PixelCityMapProps {
    *  modal covers the map — no point burning the frame budget on hidden pixels. */
   paused?: boolean;
 }
+
+// --- Map ink (wayfinding overlay) -------------------------------------------
+// Mirrors the snes.css BASE neon tokens (--snes-magenta / cyan / gold / red /
+// ink). Deliberately NOT data-skin driven: the balanced skin's marker inks
+// (#ac3423 / #285974 / #8a6012) would drop glyph contrast on the dark plate to
+// about 2:1. One block, so a future skin decision is a one-place change.
+const MAP_INK = {
+  venue: '#f72585',
+  commerce: '#4cc9f0',
+  civic: '#ffd23f',
+  landmark: { diy: '#ffd23f', corporate: '#ff5c57', history: '#ffffff' } as Record<CityLandmark['alignment'], string>,
+  muted: '#6f6796', // border of an establishment with no openings
+  dim: '#b9b3d6', // its glyph
+  ink: '#ffffff',
+  pip: '#ffd23f', // booked-calendar / hiring-briefcase badges
+  plate: 'rgba(10, 10, 14, 0.85)',
+  label: 'rgba(10, 10, 14, 0.82)',
+} as const;
+// Proper names are Inter (like band names); district labels keep the chip face.
+const TAG_FONT = '700 11px Inter, system-ui, sans-serif';
+const DISTRICT_FONT = '11px "Press Start 2P", ui-monospace, monospace';
 
 // --- Post-FX ----------------------------------------------------------------
 // Neon bloom: downsample factor (higher = softer/cheaper), additive mix amount,
@@ -80,7 +111,6 @@ const STREET_H = [4, 17, ROAD_Y, 39]; // gaps: 13 · 10 · 12 · 7
 const ZOOM_MIN = 1.3;
 const ZOOM_MAX = 5;
 const ZOOM_DEFAULT = 1.5;
-const SPR = 0.6; // sprite draw-scale into the world
 
 const roadColSet = new Set<number>();
 STREET_V.forEach((s) => { roadColSet.add(s); roadColSet.add(s + 1); });
@@ -238,8 +268,6 @@ const LANDMARK_BUILDINGS: Record<LandmarkKind, BuildingKey> = {
   [LandmarkKind.LABEL_HQ]: 'modern', [LandmarkKind.SPONSOR_ARENA]: 'glassHall', [LandmarkKind.BRAND_TOWER]: 'rotunda',
   [LandmarkKind.FOUNDERS_PLAQUE]: 'manor', [LandmarkKind.FIRST_STAGE]: 'redClub',
 };
-// Per-alignment landmark marker colour (gold DIY anchor / red sellout / white history).
-const LANDMARK_ACCENT: Record<CityLandmark['alignment'], string> = { diy: '#fbbf24', corporate: '#ef4444', history: '#e5e7eb' };
 
 // District "anchors" — promote ONE building in a flavor-named quarter to a wide,
 // distinct sprite so the name actually reads on the map. e.g. the home city's
@@ -348,7 +376,9 @@ function dgContour(ctx: CanvasRenderingContext2D, key: number, ox: number, oy: n
 }
 
 interface Quarter { district: District; tx: number; ty: number; tw: number; th: number }
-interface PlacedBuilding { sprite: AtlasSprite; tx: number; ty: number; tw: number; th: number; venue?: Venue; shop?: CityShop; landmark?: CityLandmark; district?: District; mallAnchor?: boolean }
+// lot = `${tx},${footRow}`, fixed when placeRow creates the building — a stable
+// key for "this spot on the street" that survives re-spriting (foot row is kept).
+interface PlacedBuilding { sprite: AtlasSprite; tx: number; ty: number; tw: number; th: number; lot: string; venue?: Venue; shop?: CityShop; landmark?: CityLandmark; district?: District; mallAnchor?: boolean }
 interface PlacedTree { sprite: AtlasSprite; tx: number; ty: number; th: number }
 interface PlacedProp { sprite: AtlasSprite; tx: number; ty: number } // ty = foot row
 interface PlacedBench { tx: number; ty: number; faceUp: boolean }
@@ -442,7 +472,11 @@ const poolFor = (d: District, themeKey: CityThemeKey, fallback: BuildingKey[]): 
   return (kind && DISTRICT_POOLS[kind]) || fallback;
 };
 
-function planTown(districts: District[], venues: Venue[], roofMix: BuildingKey[], diyPoints: number, landmarks: CityLandmark[], themeKey: CityThemeKey): TownPlan {
+/** Establishment → lot seats from the previous plan ('v:' / 'l:' / 's:' + id,
+ *  plus 'a:' + districtId for a district anchor). See planTown. */
+type LotMemo = Map<string, string>;
+
+function planTown(districts: District[], venues: Venue[], roofMix: BuildingKey[], diyPoints: number, landmarks: CityLandmark[], themeKey: CityThemeKey, lotMemo?: LotMemo): TownPlan {
   // Quarters (for signposts + click hit-testing) — the four grid regions.
   const quarters: Quarter[] = districts.slice(0, 4).map((district) => {
     const east = district.bounds.x >= 4;
@@ -498,7 +532,7 @@ function planTown(districts: District[], venues: Venue[], roofMix: BuildingKey[]
         tx += 3;
         continue;
       }
-      const b: PlacedBuilding = { sprite, tx, ty, tw, th, district: districtAt(tx + (tw >> 1), ty + th) };
+      const b: PlacedBuilding = { sprite, tx, ty, tw, th, lot: `${tx},${ty + th}`, district: districtAt(tx + (tw >> 1), ty + th) };
       buildings.push(b);
       markB(b);
       if (mode === 'bottom') paving.push({ tx: tx + Math.floor(tw / 2), ty: anchor + 1 });
@@ -531,53 +565,83 @@ function planTown(districts: District[], venues: Venue[], roofMix: BuildingKey[]
     if (sy + 3 < WORLD_H - 4) placeRow(sy + 3, 'top'); // south row, behind the south sidewalk
   }
 
-  // Assign venues to the buildings nearest the town square in their district.
+  // Assign venues, then landmarks (Pillar B monuments), then shops (commerce /
+  // day-job sources) to the buildings nearest the town square in their
+  // district, re-spriting each so it reads as what it is. The building keeps its
+  // foot row, so it stays on the same street frontage.
+  //
+  // Lot stability: with a lotMemo from the previous plan, everything already on
+  // the map is re-seated on ITS lot first, so a newly unlocked venue takes a free
+  // lot instead of reshuffling the street (and the facades with it). Only a
+  // venue/landmark with nowhere to go bumps the newest-emerged shop in its
+  // district. An EMPTY memo reproduces the plain nearest-to-plaza plan exactly.
   const cx = ROAD_X + 1;
   const cy = ROAD_Y + 1;
-  for (const v of venues) {
-    const cands = buildings
-      .filter((b) => !b.venue && b.district?.id === v.location?.id)
-      .sort((a, z) => Math.hypot(a.tx - cx, a.ty - cy) - Math.hypot(z.tx - cx, z.ty - cy));
-    const b = cands[0];
-    if (!b) continue;
-    b.venue = v;
-    b.sprite = BUILDINGS[VENUE_BUILDINGS[v.type] ?? 'cottage'];
-    const nw = fpW(b.sprite);
-    const nh = fpH(b.sprite);
+  const plazaDist = (b: PlacedBuilding) => Math.hypot(b.tx - cx, b.ty - cy);
+  const resprite = (b: PlacedBuilding, sprite: AtlasSprite) => {
+    b.sprite = sprite;
+    const nw = fpW(sprite), nh = fpH(sprite);
     b.ty = b.ty + b.th - nh; // keep the same foot row
     b.tw = nw;
     b.th = nh;
+  };
+  const isFree = (b: PlacedBuilding) => !b.venue && !b.shop && !b.landmark;
+  const byLot = new Map(buildings.map((b) => [b.lot, b]));
+  // Lots a memoized district anchor holds: newcomers skip them while any other
+  // lot is free, so the strip-mall big-box doesn't hop on every unlock.
+  const anchorLots = new Set<string>();
+  lotMemo?.forEach((lot, key) => { if (key.startsWith('a:')) anchorLots.add(lot); });
+  const nearestFree = (districtId?: string) => {
+    const cands = buildings.filter((b) => isFree(b) && b.district?.id === districtId).sort((a, z) => plazaDist(a) - plazaDist(z));
+    return cands.find((b) => !anchorLots.has(b.lot)) ?? cands[0];
+  };
+  interface Est { key: string; districtId?: string; seat: (b: PlacedBuilding) => void }
+  const venueEsts: Est[] = venues.map((v) => ({
+    key: `v:${v.id}`, districtId: v.location?.id,
+    seat: (b) => { b.venue = v; resprite(b, BUILDINGS[VENUE_BUILDINGS[v.type] ?? 'cottage']); },
+  }));
+  const landmarkEsts: Est[] = landmarks.map((lm) => ({
+    key: `l:${lm.id}`, districtId: lm.districtId,
+    seat: (b) => { b.landmark = lm; resprite(b, BUILDINGS[LANDMARK_BUILDINGS[lm.kind]]); },
+  }));
+  const shops = getCityShops(districts, { diyPoints, cityId: themeKey });
+  const shopEsts: Est[] = shops.map((shop) => ({
+    key: `s:${shop.id}`, districtId: shop.districtId,
+    seat: (b) => { b.shop = shop; resprite(b, BUILDINGS[SHOP_BUILDINGS[shop.kind]]); },
+  }));
+  const tiers = [venueEsts, landmarkEsts, shopEsts];
+  const seated = new Set<string>();
+  // Pass 1 — everything the memo remembers goes back on its own lot.
+  if (lotMemo?.size) {
+    for (const tier of tiers)
+      for (const e of tier) {
+        const lot = lotMemo.get(e.key);
+        const b = lot ? byLot.get(lot) : undefined;
+        if (b && isFree(b) && b.district?.id === e.districtId) { e.seat(b); seated.add(e.key); }
+      }
   }
-
-  // Assign landmarks (Pillar B monuments) before shops — they get a prominent
-  // building near the square and re-sprite to the grandest structures.
-  for (const lm of landmarks) {
-    const b = buildings
-      .filter((bd) => !bd.venue && !bd.shop && !bd.landmark && bd.district?.id === lm.districtId)
-      .sort((a, z) => Math.hypot(a.tx - cx, a.ty - cy) - Math.hypot(z.tx - cx, z.ty - cy))[0];
-    if (!b) continue;
-    b.landmark = lm;
-    b.sprite = BUILDINGS[LANDMARK_BUILDINGS[lm.kind]];
-    const nw = fpW(b.sprite), nh = fpH(b.sprite);
-    b.ty = b.ty + b.th - nh; // keep the same foot row
-    b.tw = nw;
-    b.th = nh;
-  }
-
-  // Assign shops (commerce / day-job sources) to the next-nearest buildings in
-  // each district, re-spriting them as storefronts so they read as commerce.
-  for (const shop of getCityShops(districts, { diyPoints, cityId: themeKey })) {
-    const b = buildings
-      .filter((bd) => !bd.venue && !bd.shop && !bd.landmark && bd.district?.id === shop.districtId)
-      .sort((a, z) => Math.hypot(a.tx - cx, a.ty - cy) - Math.hypot(z.tx - cx, z.ty - cy))[0];
-    if (!b) continue;
-    b.shop = shop;
-    b.sprite = BUILDINGS[SHOP_BUILDINGS[shop.kind]];
-    const nw = fpW(b.sprite), nh = fpH(b.sprite);
-    b.ty = b.ty + b.th - nh; // keep the same foot row
-    b.tw = nw;
-    b.th = nh;
-  }
+  // A venue (or landmark) that finds no free lot evicts the newest shop in its
+  // district (a venue may evict a landmark if no shop is left); the evicted
+  // shop re-tries in the shop pass below, or drops off the map as it did before.
+  const evictFor = (e: Est, tier: Est[]): PlacedBuilding | undefined => {
+    const held = buildings.filter((b) => b.district?.id === e.districtId);
+    const newest = (list: PlacedBuilding[], rank: (b: PlacedBuilding) => number) => list.sort((a, z) => rank(z) - rank(a))[0];
+    let b = newest(held.filter((bd) => bd.shop), (bd) => shops.indexOf(bd.shop!));
+    if (b) { seated.delete(`s:${b.shop!.id}`); b.shop = undefined; return b; }
+    if (tier !== venueEsts) return undefined;
+    b = newest(held.filter((bd) => bd.landmark), (bd) => landmarks.indexOf(bd.landmark!));
+    if (b) { seated.delete(`l:${b.landmark!.id}`); b.landmark = undefined; }
+    return b;
+  };
+  // Pass 2 — newcomers take the nearest free lot, in the original order.
+  for (const tier of tiers)
+    for (const e of tier) {
+      if (seated.has(e.key)) continue;
+      const b = nearestFree(e.districtId) ?? (lotMemo?.size && tier !== shopEsts ? evictFor(e, tier) : undefined);
+      if (!b) continue;
+      e.seat(b);
+      seated.add(e.key);
+    }
 
   // District anchors: give a flavor-named quarter one wide landmark building so
   // its name reads (e.g. "The Strip Mall" gets a big-box). Runs LAST so it only
@@ -585,16 +649,22 @@ function planTown(districts: District[], venues: Venue[], roofMix: BuildingKey[]
   const anchors = DISTRICT_ANCHORS[themeKey];
   if (anchors) {
     for (const [districtId, key] of Object.entries(anchors)) {
-      const b = buildings
-        .filter((bd) => !bd.venue && !bd.shop && !bd.landmark && bd.district?.id === districtId)
-        .sort((a, z) => Math.hypot(a.tx - cx, a.ty - cy) - Math.hypot(z.tx - cx, z.ty - cy))[0];
+      const memoB = byLot.get(lotMemo?.get(`a:${districtId}`) ?? '');
+      const b = memoB && isFree(memoB) && memoB.district?.id === districtId ? memoB : nearestFree(districtId);
       if (!b) continue;
-      b.sprite = BUILDINGS[key];
+      resprite(b, BUILDINGS[key]);
       b.mallAnchor = true; // gets a neon marquee so it reads as THE mall
-      const nw = fpW(b.sprite), nh = fpH(b.sprite);
-      b.ty = b.ty + b.th - nh; // keep the same foot row
-      b.tw = nw;
-      b.th = nh;
+      lotMemo?.set(`a:${districtId}`, b.lot);
+    }
+  }
+
+  // Record this plan's seats for the next recompute.
+  if (lotMemo) {
+    for (const k of [...lotMemo.keys()]) if (!k.startsWith('a:')) lotMemo.delete(k);
+    for (const b of buildings) {
+      if (b.venue) lotMemo.set(`v:${b.venue.id}`, b.lot);
+      if (b.landmark) lotMemo.set(`l:${b.landmark.id}`, b.lot);
+      if (b.shop) lotMemo.set(`s:${b.shop.id}`, b.lot);
     }
   }
 
@@ -1235,14 +1305,337 @@ function buildGround(plan: TownPlan, sheets: Sheets, theme: MapTheme): HTMLCanva
   return cv;
 }
 
+// --- Map session (camera + lot memo) -----------------------------------------
+// Module-level on purpose — NOT mapStore, which is zustand-persist and would
+// carry the camera across sessions and runs. Holds the last camera and the
+// establishment→lot memo for the city on screen. Both reset on a new run, a city
+// change, or the round going backwards, so a fresh run opens on the default plan.
+interface MapSession { key: string; round: number; view: { x: number; y: number; z: number } | null; lots: LotMemo }
+let mapSession: MapSession | null = null;
+function mapSessionFor(cityId: string, runId: string, round: number): MapSession {
+  const key = `${runId}|${cityId}`;
+  if (!mapSession || mapSession.key !== key || round < mapSession.round) mapSession = { key, round, view: null, lots: new Map() };
+  mapSession.round = round;
+  return mapSession;
+}
+
+// --- Wayfinding overlay (screen space) ---------------------------------------
+// Plates, name tags, district labels and off-screen chevrons are laid out at
+// ≤10Hz in CSS px, then re-projected every frame from their WORLD anchor (so
+// they stay glued to the buildings while panning) and snapped to device pixels.
+type PlateState = 'tonight' | 'booked' | 'idle' | 'hiring' | 'quiet';
+interface OverlayPlate {
+  kind: 'venue' | 'shop' | 'landmark'; id: string; glyph: string; rows: string[]; state: PlateState;
+  border: string; glyphColor: string; bob: boolean; prio: number; countdown: number;
+  wx: number; wy: number; // plate centre, world px
+  size: number; cell: number;
+  pip?: { glyph: 'calendar' | 'briefcase'; text?: string; dx: number; dy: number; w: number; h: number; cell: number };
+  tag?: { text: string; dx: number; dy: number; w: number; h: number }; // offsets from the plate's top-left
+}
+interface OverlayDistrict { id: string; text: string; color: string; q: Rect; dy: number; w: number; h: number }
+interface OverlayChevron { id: string; rect: Rect; dir: ChevronDir; cell: number; color: string; tonight: boolean }
+interface OverlayLayout {
+  plates: OverlayPlate[]; districts: OverlayDistrict[]; chevrons: OverlayChevron[];
+  venueAnchors: Array<{ id: string; wx: number; wy: number }>; // every venue's plate centre (world), drawn or not
+}
+interface FramePlate { p: OverlayPlate; rect: Rect; pip?: Rect; tag?: Rect }
+interface OverlayFrame { plates: FramePlate[]; districts: Array<{ d: OverlayDistrict; rect: Rect }>; chevrons: OverlayChevron[]; cam: { x: number; y: number }; z: number }
+interface OverlayEnv {
+  plan: TownPlan; cam: { x: number; y: number }; z: number; w: number; h: number; dpr: number;
+  shows: Map<string, VenueShowState>; hiring: ReadonlySet<string>;
+  excl: readonly Rect[]; safe: Rect; bottomInset: number;
+  measure: (font: string, text: string) => number;
+}
+const TAG_H = 18;
+const TAG_PAD = 6;
+const TAG_MAX_W = 160;
+const DISTRICT_H = 20;
+const MAX_CHEVRONS = 6;
+const CHEVRON_MERGE = 24;
+const NO_COUNTDOWN = 999;
+const glyphCache = new Map<string, string[]>();
+const plateGlyph = (name: string) => {
+  let rows = glyphCache.get(name);
+  if (!rows) { rows = fitGlyph(getPixelGlyph(name) ?? [], 11); glyphCache.set(name, rows); }
+  return rows;
+};
+
+/** The building's plate identity/state, or null for a plain building. */
+function markerFor(b: PlacedBuilding, env: OverlayEnv) {
+  if (b.venue) {
+    const show = env.shows.get(b.venue.id);
+    const state: PlateState = show?.state ?? 'idle';
+    return {
+      kind: 'venue' as const, id: b.venue.id, glyph: VENUE_GLYPH, state, border: MAP_INK.venue, glyphColor: MAP_INK.venue,
+      bob: state === 'tonight', prio: state === 'tonight' ? 0 : state === 'booked' ? 1 : 2, countdown: show?.countdown ?? NO_COUNTDOWN,
+      name: shortVenueName(b.venue.name), named: true, pip: state === 'booked' ? ('calendar' as const) : undefined,
+    };
+  }
+  if (b.landmark) {
+    const c = MAP_INK.landmark[b.landmark.alignment];
+    return {
+      kind: 'landmark' as const, id: b.landmark.id, glyph: LANDMARK_GLYPH, state: 'idle' as PlateState, border: c, glyphColor: c,
+      bob: false, prio: 3, countdown: NO_COUNTDOWN, name: shortVenueName(b.landmark.name), named: true, pip: undefined,
+    };
+  }
+  if (b.shop) {
+    // Only places with a real opening get the category colour, a bob and a name;
+    // the rest go quiet so the eye lands on work that pays.
+    const hiring = env.hiring.has(b.shop.id);
+    const c = b.shop.category === 'civic' ? MAP_INK.civic : MAP_INK.commerce;
+    return {
+      kind: 'shop' as const, id: b.shop.id, glyph: SHOP_GLYPH[b.shop.kind], state: (hiring ? 'hiring' : 'quiet') as PlateState,
+      border: hiring ? c : MAP_INK.muted, glyphColor: hiring ? c : MAP_INK.dim, bob: hiring, prio: hiring ? 5 : 6, countdown: NO_COUNTDOWN,
+      name: b.shop.name, named: hiring || env.z >= 2.5, pip: hiring ? ('briefcase' as const) : undefined,
+    };
+  }
+  return null;
+}
+
+function layoutOverlay(env: OverlayEnv): OverlayLayout {
+  const { plan, cam, z, w, h } = env;
+  const cell = z >= 2.5 ? 3 : 2;
+  const size = 11 * cell; // constant 22 / 33 CSS px, whatever the zoom
+  const snap = (v: number) => Math.round(v * env.dpr) / env.dpr;
+  const view: Rect = { x: 0, y: 0, w, h: h - env.bottomInset };
+  const proj = (r: Rect): Rect => ({ x: r.x * z - cam.x, y: r.y * z - cam.y, w: r.w * z, h: r.h * z });
+  const sprites = plan.buildings.map((b) => ({ b, r: proj(spriteRectWorld(b)) }));
+  const clearOfOthers = (b: PlacedBuilding, c: Rect) => !sprites.some((s) => s.b !== b && rectsOverlap(s.r, c));
+
+  // 1. Plates — on the owner's own roof, nudged off neighbours and chrome.
+  const plates: Array<OverlayPlate & { name: string; named: boolean; rect: Rect }> = [];
+  const venueAnchors: Array<OverlayLayout['venueAnchors'][number] & { m: NonNullable<ReturnType<typeof markerFor>> }> = [];
+  for (const { b, r } of sprites) {
+    const m = markerFor(b, env);
+    if (!m) continue;
+    let pr = plateAnchor(r, size);
+    if (m.kind === 'venue') venueAnchors.push({ id: m.id, wx: (pr.x + size / 2 + cam.x) / z, wy: (pr.y + size / 2 + cam.y) / z, m });
+    if (!rectsOverlap(r, view)) continue; // owner entirely off screen
+    // Badge at the plate's top-right (booked calendar + countdown / hiring
+    // briefcase); it moves with the plate, so chrome checks include it.
+    let pip: OverlayPlate['pip'];
+    if (m.pip) {
+      const pc = cell - 1;
+      const text = m.pip === 'calendar' ? String(m.countdown) : undefined;
+      const tw = text ? Math.ceil(env.measure(TAG_FONT, text)) + 2 : 0;
+      const pw = 9 * pc + 4 + tw, ph = 9 * pc + 4;
+      pip = { glyph: m.pip, text, dx: size - pw + 6, dy: -Math.round(ph / 2), w: pw, h: ph, cell: pc };
+    }
+    const clearOfChrome = (c: Rect) => rectInside(c, view) && !env.excl.some((e) => rectsOverlap(e, c))
+      && (!pip || (rectInside({ x: c.x + pip.dx, y: c.y + pip.dy, w: pip.w, h: pip.h }, view)
+        && !env.excl.some((e) => rectsOverlap(e, { x: c.x + pip.dx, y: c.y + pip.dy, w: pip.w, h: pip.h }))));
+    pr.x = Math.max(4, Math.min(w - 4 - size, pr.x)); // keep a half-visible owner's plate on screen
+    if (!clearOfOthers(b, pr)) {
+      // Never sit on a neighbour: slide within the owner's width, then (edge-
+      // clamped plates) anywhere nearby that still touches the owner, else hide.
+      const moved = nudgeRect(pr, (c) => clearOfOthers(b, c) && c.x >= r.x && c.x + c.w <= r.x + r.w, Math.ceil(r.w / 2), 2, 'x')
+        ?? nudgeRect(pr, (c) => clearOfOthers(b, c) && rectsOverlap(c, r) && rectInside(c, view), 24);
+      if (!moved) continue;
+      pr = moved;
+    }
+    if (!clearOfChrome(pr)) {
+      const moved = nudgeRect(pr, (c) => clearOfChrome(c) && clearOfOthers(b, c), 24);
+      if (!moved) continue; // under chrome / off the edge with nowhere to go
+      pr = moved;
+    }
+    pr = { ...pr, x: snap(pr.x), y: snap(pr.y) };
+    const { name, named, pip: _pip, ...rest } = m;
+    const plate: OverlayPlate & { name: string; named: boolean; rect: Rect } = {
+      ...rest, name, named, rows: plateGlyph(m.glyph), size, cell, rect: pr, pip,
+      wx: (pr.x + size / 2 + cam.x) / z, wy: (pr.y + size / 2 + cam.y) / z,
+    };
+    plates.push(plate);
+  }
+  plates.sort((a, z2) => a.prio - z2.prio || a.countdown - z2.countdown);
+
+  // 2. Off-screen venue chevrons, pinned to the safe rect along the bearing.
+  const drawnVenues = new Set(plates.filter((p) => p.kind === 'venue').map((p) => p.id));
+  const chevrons: OverlayChevron[] = [];
+  const sc = { x: env.safe.x + env.safe.w / 2, y: env.safe.y + env.safe.h / 2 };
+  const offscreen = venueAnchors
+    .map((a) => ({ ...a, sx: a.wx * z - cam.x, sy: a.wy * z - cam.y }))
+    .filter((a) => !drawnVenues.has(a.id) && !rectContains(env.safe, { x: a.sx, y: a.sy }))
+    .sort((a, b) => a.m.prio - b.m.prio || a.m.countdown - b.m.countdown || Math.hypot(a.sx - sc.x, a.sy - sc.y) - Math.hypot(b.sx - sc.x, b.sy - sc.y));
+  for (const a of offscreen) {
+    const tonight = a.m.state === 'tonight';
+    const cc = tonight ? 3 : 2;
+    const inset = (9 * cc) / 2 + 2;
+    const ep = edgePoint(env.safe, { x: a.sx, y: a.sy }, inset);
+    if (chevrons.some((c) => Math.hypot(c.rect.x + c.rect.w / 2 - ep.x, c.rect.y + c.rect.h / 2 - ep.y) < CHEVRON_MERGE)) continue; // merged
+    if (chevrons.length >= MAX_CHEVRONS) break;
+    const rows = CHEVRON_ROWS[ep.dir];
+    const bw = (rows[0].length + 2) * cc, bh = (rows.length + 2) * cc;
+    let box: Rect = { x: ep.x - bw / 2, y: ep.y - bh / 2, w: bw, h: bh };
+    // Slide off any plate or earlier chevron: along the edge first, else ≤24px
+    // any way (still reads as the same bearing); no room = drawn as is, on top.
+    const free = (c: Rect) => rectInside(c, env.safe) && !env.excl.some((e) => rectsOverlap(e, c))
+      && !plates.some((p) => rectsOverlap(p.rect, c)) && !chevrons.some((ch) => rectsOverlap(ch.rect, c));
+    if (!free(box)) box = nudgeRect(box, free, CHEVRON_MERGE, 2, ep.dir === 'up' || ep.dir === 'down' ? 'x' : 'y') ?? nudgeRect(box, free, CHEVRON_MERGE) ?? box;
+    chevrons.push({ id: a.id, rect: { ...box, x: snap(box.x), y: snap(box.y) }, dir: ep.dir, cell: cc, color: MAP_INK.venue, tonight });
+  }
+
+  // 3. Names, greedy by priority: tonight > booked > venues > landmarks >
+  //    districts > hiring > the rest (z ≥ 2.5 only). No room = glyph only.
+  const placed: Rect[] = [
+    ...plates.map((p) => p.rect),
+    ...plates.flatMap((p) => (p.pip ? [{ x: p.rect.x + p.pip.dx, y: p.rect.y + p.pip.dy, w: p.pip.w, h: p.pip.h }] : [])),
+    ...chevrons.map((c) => c.rect),
+  ];
+  const tagGroup = (prios: number[]) => {
+    const reqs = plates.filter((p) => p.named && prios.includes(p.prio)).map((p) => {
+      let text = p.name;
+      if (env.measure(TAG_FONT, text) + 2 * TAG_PAD > TAG_MAX_W) {
+        while (text.length > 1 && env.measure(TAG_FONT, `${text}…`) + 2 * TAG_PAD > TAG_MAX_W) text = text.slice(0, -1);
+        text = `${text.trimEnd()}…`;
+      }
+      return { key: p, text, anchor: p.rect, w: Math.min(TAG_MAX_W, Math.ceil(env.measure(TAG_FONT, text)) + 2 * TAG_PAD), h: TAG_H };
+    });
+    const spots = placeLabels(reqs, placed, env.excl, view);
+    for (const q of reqs) {
+      const spot = spots.get(q.key);
+      if (spot) q.key.tag = { text: q.text, dx: spot.x - q.key.rect.x, dy: spot.y - q.key.rect.y, w: spot.w, h: spot.h };
+    }
+  };
+  tagGroup([0]);
+  tagGroup([1]);
+  tagGroup([2]);
+  tagGroup([3]);
+  const districts: OverlayDistrict[] = [];
+  for (const q of plan.quarters) {
+    const qw: Rect = { x: q.tx * TILE, y: q.ty * TILE, w: q.tw * TILE, h: q.th * TILE };
+    const vis = intersectRect(proj(qw), env.safe);
+    if (!vis || vis.w * vis.h < 0.12 * w * h) continue; // barely on screen — no label
+    const text = q.district.name.toUpperCase();
+    const lw = Math.ceil(env.measure(DISTRICT_FONT, text)) + 12;
+    for (let step = 0; step <= 3; step++) {
+      const c: Rect = { x: snap(vis.x + 4), y: snap(vis.y + 4 + step * 8), w: lw, h: DISTRICT_H };
+      if (!rectInside(c, view) || placed.some((p) => rectsOverlap(p, c)) || env.excl.some((e) => rectsOverlap(e, c))) continue;
+      districts.push({ id: q.district.id, text, color: q.district.color, q: qw, dy: step * 8, w: lw, h: DISTRICT_H });
+      placed.push(c);
+      break;
+    }
+  }
+  tagGroup([5]);
+  tagGroup([6]);
+
+  return {
+    plates: plates.map(({ name: _n, named: _nd, rect: _r, ...p }) => p),
+    districts, chevrons,
+    venueAnchors: venueAnchors.map(({ m: _m, ...a }) => a),
+  };
+}
+
+/** Project a layout through the CURRENT camera — the exact rects that get drawn
+ *  and hit-tested this frame, snapped to device pixels. */
+function frameOverlay(L: OverlayLayout, cam: { x: number; y: number }, z: number, dpr: number, safe: Rect): OverlayFrame {
+  const snap = (v: number) => Math.round(v * dpr) / dpr;
+  const plates = L.plates.map((p): FramePlate => {
+    const x = snap(p.wx * z - cam.x - p.size / 2), y = snap(p.wy * z - cam.y - p.size / 2);
+    return {
+      p, rect: { x, y, w: p.size, h: p.size },
+      pip: p.pip && { x: x + p.pip.dx, y: y + p.pip.dy, w: p.pip.w, h: p.pip.h },
+      tag: p.tag && { x: x + p.tag.dx, y: y + p.tag.dy, w: p.tag.w, h: p.tag.h },
+    };
+  });
+  const districts = L.districts.flatMap((d) => {
+    const vis = intersectRect({ x: d.q.x * z - cam.x, y: d.q.y * z - cam.y, w: d.q.w * z, h: d.q.h * z }, safe);
+    return vis ? [{ d, rect: { x: snap(vis.x + 4), y: snap(vis.y + 4 + d.dy), w: d.w, h: d.h } }] : [];
+  });
+  return { plates, districts, chevrons: L.chevrons, cam: { ...cam }, z };
+}
+
+// Plate-style box: dark fill + a 1 CSS px border, as four crisp fillRects.
+function drawBorder(ctx: CanvasRenderingContext2D, r: Rect, color: string, t = 1) {
+  ctx.fillStyle = color;
+  ctx.fillRect(r.x, r.y, r.w, t);
+  ctx.fillRect(r.x, r.y + r.h - t, r.w, t);
+  ctx.fillRect(r.x, r.y, t, r.h);
+  ctx.fillRect(r.x + r.w - t, r.y, t, r.h);
+}
+function drawBox(ctx: CanvasRenderingContext2D, r: Rect, fill: string, border: string) {
+  ctx.fillStyle = fill;
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  drawBorder(ctx, r, border);
+}
+
+function drawOverlay(ctx: CanvasRenderingContext2D, f: OverlayFrame, time: number, pulse: { key: string; t0: number } | null) {
+  // SNES-style 2-frame hop, one glyph cell — only tonight's venue + hiring places.
+  const hop = Math.floor(time / 350) % 2 === 1;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+
+  ctx.font = DISTRICT_FONT;
+  for (const { d, rect } of f.districts) {
+    drawBox(ctx, rect, MAP_INK.label, d.color);
+    ctx.fillStyle = MAP_INK.ink;
+    ctx.fillText(d.text, rect.x + 6, rect.y + rect.h / 2 + 1);
+  }
+
+  ctx.font = TAG_FONT;
+  // Lowest priority first, so tonight's venue lands on top.
+  for (let i = f.plates.length - 1; i >= 0; i--) {
+    const { p, rect, pip, tag } = f.plates[i];
+    const dy = p.bob && hop ? -p.cell : 0;
+    const r = { ...rect, y: rect.y + dy };
+    ctx.fillStyle = MAP_INK.plate;
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    const gw = (p.rows[0]?.length ?? 0) * p.cell, gh = p.rows.length * p.cell;
+    drawPixelGlyph(ctx, p.rows, r.x + Math.floor((r.w - gw) / 2), r.y + Math.floor((r.h - gh) / 2), p.cell, p.glyphColor);
+    drawBorder(ctx, r, p.border);
+    if (pulse && pulse.key === `${p.kind}:${p.id}`) {
+      const t = time - pulse.t0;
+      if (t >= 0 && t < 1200 && t % 600 < 300) {
+        const c = p.cell;
+        drawBorder(ctx, { x: r.x - 2 * c, y: r.y - 2 * c, w: r.w + 4 * c, h: r.h + 4 * c }, MAP_INK.ink, c);
+      }
+    }
+    if (pip && p.pip) {
+      const pr = { ...pip, y: pip.y + dy };
+      drawBox(ctx, pr, MAP_INK.plate, MAP_INK.pip);
+      const rows = getPixelGlyph(p.pip.glyph) ?? [];
+      drawPixelGlyph(ctx, rows, pr.x + 2, pr.y + 2, p.pip.cell, MAP_INK.pip);
+      if (p.pip.text) {
+        ctx.fillStyle = MAP_INK.ink;
+        ctx.fillText(p.pip.text, pr.x + 9 * p.pip.cell + 3, pr.y + pr.h / 2 + 0.5);
+      }
+    }
+    if (tag && p.tag) {
+      drawBox(ctx, tag, MAP_INK.plate, p.border);
+      ctx.fillStyle = MAP_INK.ink;
+      ctx.fillText(p.tag.text, tag.x + TAG_PAD, tag.y + tag.h / 2 + 0.5);
+    }
+  }
+
+  for (const c of f.chevrons) {
+    const rows = CHEVRON_ROWS[c.dir];
+    const bob = c.tonight && hop ? c.cell : 0;
+    const ox = c.dir === 'left' ? -bob : c.dir === 'right' ? bob : 0;
+    const oy = c.dir === 'up' ? -bob : c.dir === 'down' ? bob : 0;
+    const r = { ...c.rect, x: c.rect.x + ox, y: c.rect.y + oy };
+    drawBox(ctx, r, MAP_INK.plate, c.color);
+    drawPixelGlyph(ctx, rows, r.x + c.cell, r.y + c.cell, c.cell, c.color);
+  }
+}
+
 export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onVenueClick, onShopClick, onLandmarkClick, paused }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const zoomColRef = useRef<HTMLDivElement>(null);
   // Offscreen buffers for the neon-bloom post-FX (downsampled bright-pass).
   const fxLoRef = useRef<HTMLCanvasElement | null>(null);
   const fxLo2Ref = useRef<HTMLCanvasElement | null>(null);
   const [sheets, setSheets] = useState<Record<SheetName, HTMLImageElement> | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  // One DPR for the backing store, setTransform and overlay snapping; follows a
+  // DPR change without a resize (browser zoom, moving to another display).
+  const [dpr, setDpr] = useState(() => (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1));
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia(`(resolution: ${dpr}dppx)`);
+    const onChange = () => setDpr(window.devicePixelRatio || 1);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, [dpr]);
 
   const districts = useGameStore((s) => s.districts);
   const allVenues = useGameStore((s) => s.venues);
@@ -1252,11 +1645,13 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
   // as reputation climbs.
   const venues = useMemo(() => unlockedVenues(allVenues, peakReputation), [allVenues, peakReputation]);
   const scheduledShows = useGameStore((s) => s.scheduledShows);
+  const currentRound = useGameStore((s) => s.currentRound);
   const diyPoints = useGameStore((s) => s.diyPoints);
   const discoveredCount = useGameStore((s) => s.discoveredSynergies.length);
   const currentCityId = useGameStore((s) => s.currentCityId);
   const themeKey = useGameStore((s) => s.cities.find((c) => c.id === s.currentCityId)?.theme ?? 'home');
   const theme = THEMES[themeKey];
+  const mapFocus = useUiHandoff((s) => s.mapFocus);
 
   // Opt-in GPU compositor tier. `ultra` skips the CPU bloom, hides the 2D canvas
   // (it becomes the texture source), and mounts <MapCompositor>. fxFailed flips
@@ -1276,10 +1671,33 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
     [districts, diyPoints, discoveredCount, currentCityId, metaProgress],
   );
 
+  // Camera + lot memo survive unmounts (tab switches, district card) for this
+  // run + city; see mapSessionFor.
+  const runId = runManager.getCurrentRun()?.runId ?? '';
+  const session = useMemo(() => mapSessionFor(currentCityId, runId, currentRound), [currentCityId, runId, currentRound]);
+  const sessionRef = useRef(session);
+  useEffect(() => { sessionRef.current = session; }, [session]);
+
   // diyPoints + district state (scene/gentrification) drive which establishments
   // exist, so the plan must recompute as the city evolves — keep them in deps.
-  const plan = useMemo(() => planTown(districts, venues, theme.roofMix, diyPoints, landmarks, themeKey), [districts, venues, theme, diyPoints, landmarks, themeKey]);
+  // The session's lot memo keeps already-placed establishments on their lots.
+  const plan = useMemo(
+    () => planTown(districts, venues, theme.roofMix, diyPoints, landmarks, themeKey, session.lots),
+    [districts, venues, theme, diyPoints, landmarks, themeKey, session.lots],
+  );
   const ground = useMemo(() => (sheets ? buildGround(plan, sheets, theme) : null), [plan, sheets, theme]);
+
+  // Tell the sheets/Jobs which places actually got a building, so their
+  // "Show on map" buttons never point at a place with no storefront.
+  useEffect(() => {
+    const placed = new Set<string>();
+    plan.buildings.forEach((b) => {
+      if (b.venue) placed.add(`venue:${b.venue.id}`);
+      if (b.shop) placed.add(`shop:${b.shop.id}`);
+      if (b.landmark) placed.add(`landmark:${b.landmark.id}`);
+    });
+    useUiHandoff.getState().setPlacedPlaces(placed);
+  }, [plan]);
 
   // Static depth-sortable objects (buildings + trees + props); walkers merge in per-frame.
   type DepthObj =
@@ -1307,11 +1725,13 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
     [objects],
   );
 
-  const venuesWithShows = useMemo(() => {
-    const ids = new Set<string>();
-    scheduledShows.forEach((s) => { if (s.status === 'SCHEDULED') ids.add(s.venueId); });
-    return ids;
-  }, [scheduledShows]);
+  // Booked vs TONIGHT: only a show that resolves on the next NEXT TURN draws the
+  // crowd / glow / underline, drives the mote surge, and heads the label queue.
+  const showStates = useMemo(() => venueShowStates(scheduledShows, currentRound), [scheduledShows, currentRound]);
+  const tonightVenueIds = useMemo(
+    () => new Set([...showStates].filter(([, s]) => s.state === 'tonight').map(([id]) => id)),
+    [showStates],
+  );
 
   const walkable = useMemo(() => {
     const set = new Set<string>();
@@ -1338,6 +1758,24 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
   const pinchRef = useRef<{ dist: number } | null>(null);
   const walkersRef = useRef<Walker[]>([]);
   const lastTimeRef = useRef(0);
+  // Framing: the first real frame is set once; later plan/size changes only clamp.
+  const didInitRef = useRef(false);
+  // A default frame taken before the run's venues exist is provisional: a replay
+  // (Try Again / Play Again) resets the store, then loads venues async, so the
+  // first frame would land on the empty plaza. The first plan WITH a venue frames
+  // again, unless the player has moved the camera in between.
+  const provisionalRef = useRef(false);
+  const animRef = useRef<{ t0: number; from: { x: number; y: number; z: number }; to: { x: number; y: number; z: number } } | null>(null);
+  const recenterRef = useRef<{ at: number; order: string[]; i: number } | null>(null);
+  const framedRef = useRef<string | null>(null);
+  const pulseRef = useRef<{ key: string; t0: number } | null>(null);
+  // Map chrome in canvas coords (zoom column, [data-map-chrome], the nav band).
+  const chromeRef = useRef<{ excl: Rect[]; zoomCol: Rect | null; topBand: number; bottomInset: number; key: string }>({ excl: [], zoomCol: null, topBand: 0, bottomInset: 0, key: '' });
+  // Which places have a real job opening (dayJobSystem lives outside zustand).
+  const hiringRef = useRef<{ ids: Set<string>; key: string }>({ ids: new Set(), key: '' });
+  const hiringAtRef = useRef(0);
+  const overlayRef = useRef<{ layout: OverlayLayout | null; frame: OverlayFrame | null; at: number; inputs: unknown[] }>({ layout: null, frame: null, at: 0, inputs: [] });
+  const measureCacheRef = useRef(new Map<string, number>());
 
   useEffect(() => { loadAllSheets().then(setSheets).catch(console.error); }, []);
 
@@ -1371,10 +1809,6 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
   }, [walkable]);
 
   useEffect(() => {
-    if (import.meta.env.DEV) (window as Window & { __pixelCityDebug?: unknown }).__pixelCityDebug = { plan, cameraRef, zoomRef, size, tile: TILE };
-  }, [plan, size]);
-
-  useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const observer = new ResizeObserver((entries) => { const e = entries[0]; if (e) setSize({ w: e.contentRect.width, h: e.contentRect.height }); });
@@ -1382,34 +1816,169 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
     return () => observer.disconnect();
   }, []);
 
+  // Measure the chrome that sits over the canvas: our zoom column, every visible
+  // [data-map-chrome] element (CityView's chip row + district toast), and the
+  // bottom nav's overlap. Plates/labels avoid these; the camera uses the nav.
+  const measureChrome = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const cr = canvas.getBoundingClientRect();
+    if (!cr.width) return;
+    const rel = (r: DOMRect): Rect => ({ x: r.left - cr.left, y: r.top - cr.top, w: r.width, h: r.height });
+    const excl: Rect[] = [];
+    const zc = zoomColRef.current?.getBoundingClientRect();
+    const zoomCol = zc && zc.width ? rel(zc) : null;
+    if (zoomCol) excl.push(zoomCol);
+    let topBand = 0;
+    document.querySelectorAll('[data-map-chrome]').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') return;
+      const rr = rel(r);
+      if (!rectsOverlap(rr, { x: 0, y: 0, w: cr.width, h: cr.height })) return;
+      excl.push(rr);
+      if (rr.y < cr.height * 0.3 && rr.x < cr.width / 2) topBand = Math.max(topBand, rr.y + rr.h); // the top-left chip band
+    });
+    const nav = document.querySelector('.mobile-bottom-nav')?.getBoundingClientRect();
+    const bottomInset = nav && nav.height ? Math.max(0, cr.bottom - nav.top) : 0;
+    if (bottomInset > 0) excl.push({ x: 0, y: cr.height - bottomInset, w: cr.width, h: bottomInset });
+    const key = JSON.stringify(excl);
+    if (key !== chromeRef.current.key) chromeRef.current = { excl, zoomCol, topBand, bottomInset, key };
+  }, []);
+  useEffect(() => {
+    measureChrome();
+    const id = window.setInterval(measureChrome, 500);
+    return () => window.clearInterval(id);
+  }, [measureChrome, size.w, size.h]);
+
+  // The visible, unobstructed map: canvas minus the nav overlap, the top-left
+  // chip band and the zoom column. Framing and chevrons live inside it.
+  const safeRect = useCallback((): Rect => {
+    const { zoomCol, topBand, bottomInset } = chromeRef.current;
+    const right = zoomCol ? Math.max(0, size.w - zoomCol.x) : 0;
+    return { x: 0, y: topBand, w: Math.max(1, size.w - right), h: Math.max(1, size.h - bottomInset - topBand) };
+  }, [size.w, size.h]);
+
+  // Only the NAV is subtracted in the clamp, so the world's bottom edge can reach
+  // the nav top; chips/zoom column only shape the framing target (else the
+  // world's top-left / right edges would become unreachable).
   const clampCamera = useCallback(
-    (x: number, y: number) => {
-      const z = zoomRef.current;
+    (x: number, y: number, z = zoomRef.current) => {
       const maxX = WORLD_W * TILE * z - size.w;
-      const maxY = WORLD_H * TILE * z - size.h;
+      const maxY = WORLD_H * TILE * z - (size.h - chromeRef.current.bottomInset);
       return { x: Math.max(0, Math.min(x, Math.max(0, maxX))), y: Math.max(0, Math.min(y, Math.max(0, maxY))) };
     },
     [size.w, size.h],
   );
 
+  const saveView = useCallback(() => {
+    if (!didInitRef.current) return;
+    sessionRef.current.view = { ...cameraRef.current, z: zoomRef.current };
+  }, []);
+  useEffect(() => () => saveView(), [saveView]);
+
+  const refreshHiring = useCallback(() => {
+    const ids = new Set<string>();
+    for (const j of dayJobSystem.getAvailableJobs()) if (j.location?.shopId) ids.add(j.location.shopId);
+    const key = [...ids].sort().join(',');
+    if (key !== hiringRef.current.key) hiringRef.current = { ids, key };
+  }, []);
+  useEffect(() => { refreshHiring(); }, [refreshHiring, currentRound]);
+
+  // Camera target that centres a building's sprite in the safe rect at zoom z.
+  const frameBuilding = useCallback((b: PlacedBuilding, z: number) => {
+    const r = spriteRectWorld(b);
+    const s = safeRect();
+    return clampCamera((r.x + r.w / 2) * z - (s.x + s.w / 2), (r.y + r.h / 2) * z - (s.y + s.h / 2), z);
+  }, [safeRect, clampCamera]);
+
+  // Recenter order: tonight's venue, booked venues by countdown, the home venue
+  // (lowest unlock — The Basement), then the rest by distance to the plaza.
+  const recenterOrder = useCallback((): string[] => {
+    const vs = plan.buildings.filter((b) => b.venue);
+    const plaza = { x: (ROAD_X + 1) * TILE, y: (ROAD_Y + 1) * TILE };
+    const dist = (b: PlacedBuilding) => { const r = spriteRectWorld(b); return Math.hypot(r.x + r.w / 2 - plaza.x, r.y + r.h / 2 - plaza.y); };
+    const shown = vs.filter((b) => showStates.has(b.venue!.id))
+      .sort((a, z) => showStates.get(a.venue!.id)!.countdown - showStates.get(z.venue!.id)!.countdown);
+    const home = [...vs].sort((a, z) => (a.venue!.unlockReputation ?? 0) - (z.venue!.unlockReputation ?? 0))[0];
+    const rest = vs.filter((b) => b !== home && !shown.includes(b)).sort((a, z) => dist(a) - dist(z));
+    return [...new Set([...shown, ...(home ? [home] : []), ...rest].map((b) => b.venue!.id))];
+  }, [plan, showStates]);
+
+  const venueBuilding = useCallback((id: string) => plan.buildings.find((b) => b.venue?.id === id), [plan]);
+
+  // Default framing (no animation): the first recenter target, else the plaza.
+  const defaultCamera = useCallback(() => {
+    const b = venueBuilding(recenterOrder()[0] ?? '');
+    if (b) return frameBuilding(b, ZOOM_DEFAULT);
+    const s = safeRect();
+    return clampCamera((ROAD_X + 1) * TILE * ZOOM_DEFAULT - (s.x + s.w / 2), (ROAD_Y + 1) * TILE * ZOOM_DEFAULT - (s.y + s.h / 2), ZOOM_DEFAULT);
+  }, [venueBuilding, recenterOrder, frameBuilding, safeRect, clampCamera]);
+
+  // ~250ms ease-out glide (camera + zoom), stepped inside the rAF loop.
+  const animateTo = useCallback((to: { x: number; y: number }, z: number) => {
+    provisionalRef.current = false;
+    animRef.current = { t0: performance.now(), from: { ...cameraRef.current, z: zoomRef.current }, to: { ...to, z } };
+  }, []);
+
   const recenterMap = useCallback(() => {
     if (size.w === 0) return;
-    const z = zoomRef.current;
-    const vs = plan.buildings.filter((b) => b.venue);
-    let cxTile = ROAD_X + 1, cyTile = ROAD_Y + 1;
-    if (vs.length) {
-      const ax = vs.reduce((s, b) => s + b.tx + b.tw / 2, 0) / vs.length;
-      const ay = vs.reduce((s, b) => s + b.ty + b.th / 2, 0) / vs.length;
-      cxTile = (ax + ROAD_X + 1) / 2;
-      cyTile = (ay + ROAD_Y + 1) / 2;
-    }
-    cameraRef.current = clampCamera(cxTile * TILE * z - size.w / 2, cyTile * TILE * z - size.h / 2);
-  }, [size.w, size.h, clampCamera, plan]);
+    const now = performance.now();
+    const prev = recenterRef.current;
+    // A second tap within 2s cycles to the next venue.
+    const cycling = prev && now - prev.at < 2000 && prev.order.length > 1;
+    const order = cycling ? prev.order : recenterOrder();
+    const i = cycling ? (prev.i + 1) % order.length : 0;
+    recenterRef.current = { at: now, order, i };
+    const b = venueBuilding(order[i] ?? '');
+    framedRef.current = b?.venue?.id ?? null;
+    didInitRef.current = true;
+    animateTo(b ? frameBuilding(b, ZOOM_DEFAULT) : defaultCamera(), ZOOM_DEFAULT);
+  }, [size.w, recenterOrder, venueBuilding, frameBuilding, defaultCamera, animateTo]);
 
-  useEffect(() => { recenterMap(); }, [recenterMap]);
+  // Frame ONCE (first non-zero size, unless a saved view is restored). After
+  // that a plan or size change only re-clamps — END TURN no longer snaps back.
+  // A fresh session (new run / city) frames again; so does the first plan with a
+  // venue after a provisional (venue-less) frame.
+  const initSessionRef = useRef(session);
+  useEffect(() => {
+    if (size.w === 0) return;
+    measureChrome();
+    if (initSessionRef.current !== session) { initSessionRef.current = session; didInitRef.current = false; }
+    const hasVenue = plan.buildings.some((b) => b.venue);
+    if (!didInitRef.current || (provisionalRef.current && hasVenue)) {
+      const v = didInitRef.current ? null : session.view;
+      didInitRef.current = true;
+      provisionalRef.current = false;
+      if (v) {
+        zoomRef.current = v.z;
+        cameraRef.current = clampCamera(v.x, v.y, v.z);
+      } else {
+        zoomRef.current = ZOOM_DEFAULT;
+        cameraRef.current = defaultCamera();
+        provisionalRef.current = !hasVenue;
+      }
+      return;
+    }
+    cameraRef.current = clampCamera(cameraRef.current.x, cameraRef.current.y);
+  }, [size.w, size.h, plan, session, clampCamera, defaultCamera, measureChrome]);
+
+  // "Show on map" hand-off: glide to the place, then pulse its plate twice.
+  useEffect(() => {
+    if (!mapFocus || size.w === 0) return;
+    const b = plan.buildings.find((bd) =>
+      mapFocus.kind === 'venue' ? bd.venue?.id === mapFocus.id : mapFocus.kind === 'shop' ? bd.shop?.id === mapFocus.id : bd.landmark?.id === mapFocus.id);
+    if (b) {
+      didInitRef.current = true;
+      animateTo(frameBuilding(b, ZOOM_DEFAULT), ZOOM_DEFAULT);
+      pulseRef.current = { key: `${mapFocus.kind}:${mapFocus.id}`, t0: performance.now() + 250 };
+    }
+    useUiHandoff.getState().clearMapFocus();
+  }, [mapFocus, size.w, plan, animateTo, frameBuilding]);
 
   const zoomAt = useCallback(
     (sx: number, sy: number, factor: number) => {
+      animRef.current = null;
+      provisionalRef.current = false; // the player owns the camera now
       const z0 = zoomRef.current;
       const z1 = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z0 * factor));
       if (z1 === z0) return;
@@ -1421,15 +1990,75 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
     [clampCamera],
   );
 
-  const screenToTile = useCallback((clientX: number, clientY: number) => {
-    const rect = canvasRef.current?.getBoundingClientRect();
-    if (!rect) return null;
-    const z = zoomRef.current;
-    return { tx: (clientX - rect.left + cameraRef.current.x) / z / TILE, ty: (clientY - rect.top + cameraRef.current.y) / z / TILE };
-  }, []);
+  // Everything tappable, in canvas CSS px, as drawn THIS frame.
+  const tapLayout = useCallback((): TapLayout => {
+    const z = zoomRef.current, cam = cameraRef.current;
+    const f = overlayRef.current.frame;
+    const targetOf = (b: PlacedBuilding): TapTarget | null =>
+      b.venue ? { kind: 'venue', id: b.venue.id } : b.landmark ? { kind: 'landmark', id: b.landmark.id } : b.shop ? { kind: 'shop', id: b.shop.id } : null;
+    const drawn: TapLayout['drawn'] = [];
+    const plates: TapLayout['plates'] = [];
+    f?.districts.forEach(({ d, rect }) => drawn.push({ rect, target: { kind: 'district', id: d.id } }));
+    if (f) {
+      for (let i = f.plates.length - 1; i >= 0; i--) { // draw order
+        const { p, rect, pip, tag } = f.plates[i];
+        const target: TapTarget = { kind: p.kind, id: p.id };
+        drawn.push({ rect, target });
+        if (pip) drawn.push({ rect: pip, target });
+        if (tag) drawn.push({ rect: tag, target });
+        plates.push({ rect, target });
+      }
+    }
+    return {
+      chevrons: (f?.chevrons ?? []).map((c) => ({ rect: c.rect, target: { kind: 'chevron', id: c.id } })),
+      drawn,
+      plates,
+      sprites: plan.buildings.map((b) => {
+        const r = spriteRectWorld(b);
+        return { rect: { x: r.x * z - cam.x, y: r.y * z - cam.y, w: r.w * z, h: r.h * z }, footY: (b.ty + b.th) * TILE, target: targetOf(b) };
+      }),
+      quarters: plan.quarters.map((q) => ({
+        rect: { x: (q.tx - 1) * TILE * z - cam.x, y: (q.ty - 1) * TILE * z - cam.y, w: (q.tw + 2) * TILE * z, h: (q.th + 2) * TILE * z },
+        target: { kind: 'district', id: q.district.id },
+      })),
+    };
+  }, [plan]);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const R = (r: Rect) => ({ x: r.x, y: r.y, w: r.w, h: r.h });
+    (window as Window & { __pixelCityDebug?: unknown }).__pixelCityDebug = {
+      plan, cameraRef, zoomRef, size, tile: TILE,
+      get overlay() {
+        const f = overlayRef.current.frame, L = overlayRef.current.layout;
+        const c = chromeRef.current, z = zoomRef.current, cam = cameraRef.current;
+        return {
+          plates: (f?.plates ?? []).map(({ p, rect, pip, tag }) => ({ kind: p.kind, id: p.id, glyph: p.glyph, state: p.state, countdown: p.state === 'booked' ? p.countdown : undefined, ...R(rect), pip: pip && R(pip), tag: tag && R(tag) })),
+          labels: [
+            ...(f?.plates ?? []).flatMap(({ p, tag }) => (tag && p.tag ? [{ kind: p.kind, id: p.id, text: p.tag.text, fontPx: 11, ...R(tag) }] : [])),
+            ...(f?.districts ?? []).map(({ d, rect }) => ({ kind: 'district', id: d.id, text: d.text, fontPx: 11, ...R(rect) })),
+          ],
+          chevrons: (f?.chevrons ?? []).map((ch) => ({ id: ch.id, dir: ch.dir, tonight: ch.tonight, ...R(ch.rect) })),
+          venueAnchors: (L?.venueAnchors ?? []).map((a) => ({ id: a.id, x: a.wx * z - cam.x, y: a.wy * z - cam.y })),
+          exclusions: c.excl, bottomInset: c.bottomInset, safe: safeRect(), framedId: framedRef.current, frameCam: f && { ...f.cam, z: f.z },
+          hiring: [...hiringRef.current.ids],
+        };
+      },
+      resolveTap: (x: number, y: number) => resolveTap({ x, y }, tapLayout()),
+      dayJobs: dayJobSystem, // the app's own instance (a dev-URL import can be a different module copy after HMR)
+      spriteRect: (id: string) => {
+        const b = plan.buildings.find((bd) => bd.venue?.id === id || bd.shop?.id === id || bd.landmark?.id === id);
+        if (!b) return null;
+        const r = spriteRectWorld(b), z = zoomRef.current, cam = cameraRef.current;
+        return { x: r.x * z - cam.x, y: r.y * z - cam.y, w: r.w * z, h: r.h * z, world: r };
+      },
+    };
+  }, [plan, size, safeRect, tapLayout]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     try { canvasRef.current?.setPointerCapture(e.pointerId); } catch { /* best-effort */ }
+    animRef.current = null; // a touch takes the camera back from any glide
+    provisionalRef.current = false;
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointersRef.current.size === 1) {
       panRef.current = { startX: e.clientX, startY: e.clientY, camX: cameraRef.current.x, camY: cameraRef.current.y, moved: false };
@@ -1469,30 +2098,46 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
       const pan = panRef.current;
       pointersRef.current.delete(e.pointerId);
       if (pointersRef.current.size < 2) pinchRef.current = null;
-      if (pointersRef.current.size === 0) panRef.current = null;
+      if (pointersRef.current.size === 0) { panRef.current = null; saveView(); } // pan / pinch end
       if (!tap || !pan || pan.moved || pinchRef.current) return;
-      const pos = screenToTile(e.clientX, e.clientY);
-      if (!pos) return;
-      const inBldg = (b: PlacedBuilding) => pos.tx >= b.tx && pos.tx <= b.tx + b.tw && pos.ty >= b.ty - 1.5 && pos.ty <= b.ty + b.th;
-      const hit = plan.buildings.find((b) => b.venue && inBldg(b));
-      if (hit?.venue && onVenueClick) { haptics.light(); soundManager.playClick(); onVenueClick(hit.venue); return; }
-      const lmHit = plan.buildings.find((b) => b.landmark && inBldg(b));
-      if (lmHit?.landmark && onLandmarkClick) { haptics.light(); soundManager.playClick(); onLandmarkClick(lmHit.landmark); return; }
-      const shopHit = plan.buildings.find((b) => b.shop && inBldg(b));
-      if (shopHit?.shop && onShopClick) { haptics.light(); soundManager.playClick(); onShopClick(shopHit.shop); return; }
-      const q = plan.quarters.find((qu) => pos.tx >= qu.tx - 1 && pos.tx <= qu.tx + qu.tw + 1 && pos.ty >= qu.ty - 1 && pos.ty <= qu.ty + qu.th + 1);
-      if (q && onDistrictClick) { haptics.light(); soundManager.playClick(); onDistrictClick(q.district); }
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      // Resolve against exactly what is drawn (see resolveTap for the order).
+      const hit = resolveTap({ x: e.clientX - rect.left, y: e.clientY - rect.top }, tapLayout());
+      if (!hit) return;
+      if (hit.kind === 'chevron') {
+        const b = venueBuilding(hit.id);
+        if (b) { haptics.light(); soundManager.playClick(); animateTo(frameBuilding(b, zoomRef.current), zoomRef.current); }
+        return;
+      }
+      if (hit.kind === 'district') {
+        const q = plan.quarters.find((qu) => qu.district.id === hit.id);
+        if (q && onDistrictClick) { haptics.light(); soundManager.playClick(); onDistrictClick(q.district); }
+        return;
+      }
+      const b = plan.buildings.find((bd) => (hit.kind === 'venue' ? bd.venue : hit.kind === 'landmark' ? bd.landmark : bd.shop)?.id === hit.id);
+      if (b?.venue && onVenueClick) { haptics.light(); soundManager.playClick(); onVenueClick(b.venue); return; }
+      if (b?.landmark && onLandmarkClick) { haptics.light(); soundManager.playClick(); onLandmarkClick(b.landmark); return; }
+      if (b?.shop && onShopClick) { haptics.light(); soundManager.playClick(); onShopClick(b.shop); }
     },
-    [plan, onDistrictClick, onVenueClick, onShopClick, onLandmarkClick, screenToTile],
+    [plan, onDistrictClick, onVenueClick, onShopClick, onLandmarkClick, tapLayout, venueBuilding, animateTo, frameBuilding, saveView],
   );
 
   const handleWheel = useCallback(
     (e: React.WheelEvent) => {
       const rect = canvasRef.current?.getBoundingClientRect();
       zoomAt(e.clientX - (rect?.left ?? 0), e.clientY - (rect?.top ?? 0), e.deltaY < 0 ? 1.12 : 1 / 1.12);
+      saveView();
     },
-    [zoomAt],
+    [zoomAt, saveView],
   );
+
+  const measureText = useCallback((ctx: CanvasRenderingContext2D, font: string, text: string) => {
+    const k = `${font}|${text}`;
+    let v = measureCacheRef.current.get(k);
+    if (v === undefined) { ctx.font = font; v = ctx.measureText(text).width; measureCacheRef.current.set(k, v); }
+    return v;
+  }, []);
 
   const render = useCallback(
     (time: number) => {
@@ -1500,8 +2145,16 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
       if (!canvas || !ground || !sheets || size.w === 0) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
+      // Recenter / chevron / show-on-map glide.
+      const anim = animRef.current;
+      if (anim) {
+        const t = Math.min(1, (performance.now() - anim.t0) / 250);
+        const e = 1 - (1 - t) ** 3;
+        zoomRef.current = anim.from.z + (anim.to.z - anim.from.z) * e;
+        cameraRef.current = { x: anim.from.x + (anim.to.x - anim.from.x) * e, y: anim.from.y + (anim.to.y - anim.from.y) * e };
+        if (t >= 1) { animRef.current = null; saveView(); }
+      }
       const z = zoomRef.current;
-      const dpr = window.devicePixelRatio || 1;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingEnabled = false;
       ctx.fillStyle = theme.void;
@@ -1560,156 +2213,43 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
 
       surgeRef.current = null; // recomputed below if a show is on tonight
       plan.buildings.forEach((b) => {
-        if (!b.venue) return;
+        if (!b.venue || !tonightVenueIds.has(b.venue.id)) return;
+        // Show tonight: warm light spills onto the street + a crowd gathers.
         const cx = (b.tx + b.tw / 2) * TILE;
-        const my = (b.ty - 0.5) * TILE + Math.sin(time / 280) * 2;
-        if (venuesWithShows.has(b.venue.id)) {
-          // Show tonight: warm light spills onto the street + a crowd gathers.
-          const footX = (b.tx + b.tw / 2) * TILE;
-          const footY = (b.ty + b.th) * TILE;
-          // Project the venue centre to screen space so the mote overlay can
-          // stream "scene energy" toward it (first show venue wins).
-          if (!surgeRef.current) {
-            const zc = zoomRef.current;
-            surgeRef.current = {
-              x: cx * zc - cameraRef.current.x,
-              y: (b.ty + b.th / 2) * TILE * zc - cameraRef.current.y,
-            };
-          }
-          const glow = ctx.createRadialGradient(footX, footY + 4, 2, footX, footY + 4, b.tw * TILE * 0.95);
-          glow.addColorStop(0, 'rgba(255, 196, 130, 0.34)');
-          glow.addColorStop(1, 'rgba(255, 196, 130, 0)');
-          ctx.fillStyle = glow;
-          ctx.fillRect(footX - b.tw * TILE, footY - 6, b.tw * TILE * 2, b.th * TILE * 0.7 + 12);
-          const n = 5;
-          for (let i = 0; i < n; i++) {
-            const hx = footX + (i - (n - 1) / 2) * 5 + Math.sin(time / 420 + i * 2.1) * 1.3;
-            const hy = footY + 4 + (i % 2) * 2;
-            const bob = Math.sin(time / 190 + i * 1.7) * 0.8;
-            ctx.fillStyle = 'rgba(0,0,0,0.22)';
-            ctx.beginPath();
-            ctx.ellipse(hx, hy + 1, 2.2, 1, 0, 0, PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#2a2330';
-            ctx.fillRect(hx - 1, hy - 3 + bob, 3, 3);
-            ctx.fillStyle = WALKER_HAIR[(b.tx + i) % WALKER_HAIR.length];
-            ctx.fillRect(hx - 1, hy - 5 + bob, 3, 2);
-          }
-          const pulse = 0.5 + Math.sin(time / 180) * 0.35;
-          ctx.fillStyle = `rgba(247, 37, 133, ${pulse.toFixed(2)})`;
-          ctx.fillRect(b.tx * TILE, (b.ty + b.th) * TILE + 1, b.tw * TILE, 2);
+        const footX = (b.tx + b.tw / 2) * TILE;
+        const footY = (b.ty + b.th) * TILE;
+        // Project the venue centre to screen space so the mote overlay can
+        // stream "scene energy" toward it (first show venue wins).
+        if (!surgeRef.current) {
+          const zc = zoomRef.current;
+          surgeRef.current = {
+            x: cx * zc - cameraRef.current.x,
+            y: (b.ty + b.th / 2) * TILE * zc - cameraRef.current.y,
+          };
         }
-        ctx.fillStyle = 'rgba(10, 10, 14, 0.85)';
-        ctx.fillRect(cx - 7, my - 7, 14, 14);
-        ctx.strokeStyle = '#f72585';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(cx - 7.5, my - 7.5, 15, 15);
-        ctx.fillStyle = '#f72585';
-        ctx.fillRect(cx - 2, my - 5, 2, 8);
-        ctx.fillRect(cx - 5, my + 1, 4, 3);
-        ctx.fillRect(cx, my - 5, 5, 2);
-      });
-
-      // establishment markers — tap to browse that place's day jobs.
-      // Commerce = cyan shopping bag; civic = gold classical-building badge.
-      plan.buildings.forEach((b) => {
-        if (!b.shop) return;
-        const civic = b.shop.category === 'civic';
-        const accent = civic ? '#f0c040' : '#06b6d4';
-        const cx = (b.tx + b.tw / 2) * TILE;
-        const my = (b.ty - 0.5) * TILE + Math.sin(time / 300 + b.tx) * 2;
-        ctx.fillStyle = 'rgba(10, 10, 14, 0.85)';
-        ctx.fillRect(cx - 7, my - 7, 14, 14);
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(cx - 7.5, my - 7.5, 15, 15);
-        ctx.fillStyle = accent;
-        if (civic) {
-          // classical institution: pediment + columns + steps
+        const glow = ctx.createRadialGradient(footX, footY + 4, 2, footX, footY + 4, b.tw * TILE * 0.95);
+        glow.addColorStop(0, 'rgba(255, 196, 130, 0.34)');
+        glow.addColorStop(1, 'rgba(255, 196, 130, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(footX - b.tw * TILE, footY - 6, b.tw * TILE * 2, b.th * TILE * 0.7 + 12);
+        const n = 5;
+        for (let i = 0; i < n; i++) {
+          // whole world pixels, so the heads land on the texel grid (no shimmer)
+          const hx = Math.round(footX + (i - (n - 1) / 2) * 5 + Math.sin(time / 420 + i * 2.1) * 1.3);
+          const hy = Math.round(footY + 4 + (i % 2) * 2);
+          const bob = Math.round(Math.sin(time / 190 + i * 1.7) * 0.8);
+          ctx.fillStyle = 'rgba(0,0,0,0.22)';
           ctx.beginPath();
-          ctx.moveTo(cx - 5, my - 1);
-          ctx.lineTo(cx, my - 5);
-          ctx.lineTo(cx + 5, my - 1);
-          ctx.closePath();
+          ctx.ellipse(hx, hy + 1, 2.2, 1, 0, 0, PI * 2);
           ctx.fill();
-          ctx.fillRect(cx - 5, my - 1, 10, 1);
-          ctx.fillRect(cx - 4, my, 1, 4);
-          ctx.fillRect(cx - 1, my, 1, 4);
-          ctx.fillRect(cx + 2, my, 1, 4);
-          ctx.fillRect(cx - 5, my + 4, 10, 1);
-        } else {
-          // little shopping bag
-          ctx.fillRect(cx - 4, my - 2, 8, 7);
-          ctx.fillRect(cx - 3, my - 5, 1, 3);
-          ctx.fillRect(cx + 2, my - 5, 1, 3);
-          ctx.fillRect(cx - 3, my - 5, 6, 1);
-          ctx.fillStyle = 'rgba(0,0,0,0.3)';
-          ctx.fillRect(cx - 4, my - 2, 8, 1);
+          ctx.fillStyle = '#2a2330';
+          ctx.fillRect(hx - 1, hy - 3 + bob, 3, 3);
+          ctx.fillStyle = WALKER_HAIR[(b.tx + i) % WALKER_HAIR.length];
+          ctx.fillRect(hx - 1, hy - 5 + bob, 3, 2);
         }
-      });
-
-      // landmark markers (Pillar B) — a star badge + name, coloured by alignment
-      // (gold DIY anchor / red sellout monument / white scene history).
-      const starPath = (sx: number, sy: number, r: number) => {
-        ctx.beginPath();
-        for (let i = 0; i < 10; i++) {
-          const ang = -PI / 2 + (i * PI) / 5;
-          const rr = i % 2 === 0 ? r : r * 0.45;
-          const px = sx + Math.cos(ang) * rr, py = sy + Math.sin(ang) * rr;
-          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-      };
-      ctx.font = '6px "Press Start 2P", monospace';
-      ctx.textBaseline = 'top';
-      plan.buildings.forEach((b) => {
-        if (!b.landmark) return;
-        const accent = LANDMARK_ACCENT[b.landmark.alignment];
-        const cx = (b.tx + b.tw / 2) * TILE;
-        const my = (b.ty - 0.5) * TILE + Math.sin(time / 300 + b.tx) * 2;
-        ctx.fillStyle = 'rgba(10, 10, 14, 0.85)';
-        ctx.fillRect(cx - 8, my - 8, 16, 16);
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(cx - 8.5, my - 8.5, 17, 17);
-        starPath(cx, my, 6);
-        ctx.fillStyle = accent;
-        ctx.fill();
-        const nm = b.landmark.name.toUpperCase();
-        ctx.textAlign = 'center';
-        const lw = ctx.measureText(nm).width + 8;
-        const ly = my + 11;
-        ctx.fillStyle = 'rgba(10, 10, 14, 0.82)';
-        ctx.fillRect(cx - lw / 2, ly, lw, 11);
-        ctx.strokeRect(cx - lw / 2 + 0.5, ly + 0.5, lw - 1, 10);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(nm, cx, ly + 2.5);
-        ctx.textAlign = 'left';
-      });
-
-      ctx.font = '7px "Press Start 2P", monospace';
-      ctx.textBaseline = 'middle';
-      // Visible world rect (the ctx is translated by -camera then scaled by z),
-      // so labels can be clamped inside the screen instead of clipping at the
-      // edges ("ANGSTYVILLE HO…").
-      const viewL = cameraRef.current.x / z + 3;
-      const viewR = (cameraRef.current.x + size.w) / z - 3;
-      plan.quarters.forEach((q) => {
-        const qL = q.tx * TILE, qR = (q.tx + q.tw) * TILE;
-        if (qR < viewL || qL > viewR) return; // district fully offscreen — no label
-        const label = q.district.name.toUpperCase();
-        const w = ctx.measureText(label).width + 12;
-        // Center on the district, then pull the label box fully into view.
-        let cx = (q.tx + q.tw / 2) * TILE;
-        if (viewR - viewL > w) cx = Math.max(viewL + w / 2, Math.min(viewR - w / 2, cx));
-        const y = Math.max(2, (q.ty - 1)) * TILE;
-        ctx.fillStyle = 'rgba(10, 10, 14, 0.82)';
-        ctx.fillRect(cx - w / 2, y, w, 14);
-        ctx.strokeStyle = q.district.color;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(cx - w / 2 + 0.5, y + 0.5, w - 1, 13);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(label, cx - w / 2 + 6, y + 7.5);
+        const pulse = 0.5 + Math.sin(time / 180) * 0.35;
+        ctx.fillStyle = `rgba(247, 37, 133, ${pulse.toFixed(2)})`;
+        ctx.fillRect(b.tx * TILE, (b.ty + b.th) * TILE + 1, b.tw * TILE, 2);
       });
 
       ctx.restore();
@@ -1739,9 +2279,10 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
           lctx.imageSmoothingEnabled = true;
           lctx.clearRect(0, 0, lw, lh);
           lctx.drawImage(canvas, 0, 0, lw, lh);
-          // 2. bright-pass = scene^3 (cubed: only the very brightest neon / lit
-          //    windows / lamp glows survive; mid-bright pavement falls off, so we
-          //    bloom the lights without hazing the whole street out).
+          // 2. bright-pass = scene^4 (the base draw plus three self-multiplies:
+          //    only the very brightest neon / lit windows / lamp glows survive;
+          //    mid-bright pavement falls off, so we bloom the lights without
+          //    hazing the whole street out).
           l2ctx.globalCompositeOperation = 'source-over';
           l2ctx.globalAlpha = 1;
           l2ctx.imageSmoothingEnabled = true;
@@ -1806,8 +2347,33 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
       if (sR > 0 && sR < size.w + FADE) fadeEdge(sR, 0, sR - FADE, 0, sR - FADE, 0, FADE, size.h);  // right
       if (sT > -FADE && sT < size.h) fadeEdge(0, sT, 0, sT + FADE, 0, sT, size.w, FADE);            // top
       if (sB > 0 && sB < size.h + FADE) fadeEdge(0, sB, 0, sB - FADE, 0, sB - FADE, size.w, FADE);  // bottom
+
+      // ── Wayfinding overlay ──────────────────────────────────────────────
+      // Screen space, AFTER every post-FX pass, so bloom / tint / vignette /
+      // edge fade never grade the plates and labels. Layout at ≤10Hz when its
+      // inputs change; the plates re-project through the camera every frame.
+      // Re-read the openings about once a second (≈60 frames at 60fps, but not
+      // 6s on a slow device): refreshJobs replaces the list outside zustand.
+      if (time - hiringAtRef.current >= 1000) { hiringAtRef.current = time; refreshHiring(); }
+      const cam = cameraRef.current;
+      const chrome = chromeRef.current;
+      const ov = overlayRef.current;
+      const inputs = [cam.x, cam.y, z, size.w, size.h, dpr, plan, showStates, hiringRef.current.key, chrome.key];
+      const stale = !ov.layout || inputs.some((v, i) => v !== ov.inputs[i]);
+      if (stale && (!ov.layout || time - ov.at >= 100)) {
+        ov.layout = layoutOverlay({
+          plan, cam, z, w: size.w, h: size.h, dpr, shows: showStates, hiring: hiringRef.current.ids,
+          excl: chrome.excl, safe: safeRect(), bottomInset: chrome.bottomInset,
+          measure: (font, text) => measureText(ctx, font, text),
+        });
+        ov.inputs = inputs;
+        ov.at = time;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ov.frame = frameOverlay(ov.layout!, cam, z, dpr, safeRect());
+      drawOverlay(ctx, ov.frame, time, pulseRef.current);
     },
-    [ground, sheets, staticDepth, size.w, size.h, plan, venuesWithShows, walkable, theme, ultra],
+    [ground, sheets, staticDepth, size.w, size.h, dpr, plan, tonightVenueIds, showStates, walkable, theme, ultra, saveView, refreshHiring, safeRect, measureText],
   );
 
   // Read `paused` through a ref so toggling it doesn't tear down + restart the loop.
@@ -1824,11 +2390,18 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
     return () => cancelAnimationFrame(raf);
   }, [render]);
 
-  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const zoomBtn: React.CSSProperties = { width: 40, minWidth: 40, height: 40, padding: 0, fontSize: 20 };
+  // ± zoom about the centre of the VISIBLE map (above the nav), not the canvas.
+  const zoomButton = (factor: number) => {
+    zoomAt(size.w / 2, (size.h - chromeRef.current.bottomInset) / 2, factor);
+    saveView();
+    haptics.light();
+  };
 
   return (
-    <div ref={containerRef} style={{ width: '100%', height: '100%', overflow: 'hidden', position: 'relative' }}>
+    // isolation: the map's own z-layers (motes 3, scanlines 4, zoom column 5)
+    // stay inside the map instead of painting over CityView's chips.
+    <div ref={containerRef} style={{ width: '100%', height: '100%', overflow: 'hidden', position: 'relative', isolation: 'isolate' }}>
       <canvas
         ref={canvasRef}
         width={Math.max(1, Math.round(size.w * dpr))}
@@ -1848,7 +2421,7 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
       )}
       {/* Pixi (WebGL) neon-mote overlay — floats above the map, below the CRT.
           Tinted to the city's palette + surges on show-nights. */}
-      <MapFXLayer accents={CITY_ACCENTS[themeKey]} intensity={Math.min(1, venuesWithShows.size / 3)} surgeRef={surgeRef} />
+      <MapFXLayer accents={CITY_ACCENTS[themeKey]} intensity={Math.min(1, tonightVenueIds.size / 3)} surgeRef={surgeRef} />
       {/* CRT scanlines — faint horizontal rule overlay for a premium retro feel.
           Pure CSS (zero per-frame cost), non-interactive, sits above the canvas. */}
       <div
@@ -1861,10 +2434,10 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
           mixBlendMode: 'multiply',
         }}
       />
-      <div style={{ position: 'absolute', right: 10, top: 10, display: 'flex', flexDirection: 'column', gap: 6, zIndex: 5 }}>
-        <button type="button" className="snes-hud-btn" style={zoomBtn} aria-label="Zoom in" onClick={() => { zoomAt(size.w / 2, size.h / 2, 1.3); haptics.light(); }}>+</button>
-        <button type="button" className="snes-hud-btn" style={zoomBtn} aria-label="Zoom out" onClick={() => { zoomAt(size.w / 2, size.h / 2, 1 / 1.3); haptics.light(); }}>−</button>
-        <button type="button" className="snes-hud-btn" style={zoomBtn} aria-label="Recenter map" onClick={() => { recenterMap(); haptics.light(); }}><PixelIcon name="pin" size={15} /></button>
+      <div ref={zoomColRef} style={{ position: 'absolute', right: 10, top: 10, display: 'flex', flexDirection: 'column', gap: 6, zIndex: 5 }}>
+        <button type="button" className="snes-hud-btn" style={zoomBtn} aria-label="Zoom in" onClick={() => zoomButton(1.3)}>+</button>
+        <button type="button" className="snes-hud-btn" style={zoomBtn} aria-label="Zoom out" onClick={() => zoomButton(1 / 1.3)}>−</button>
+        <button type="button" className="snes-hud-btn" style={zoomBtn} aria-label="Recenter map" onClick={() => { recenterMap(); haptics.light(); }}><PixelIcon name="target" size={18} /></button>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { motion } from "framer-motion";
 import { CityView } from "./views/CityView";
 import { BandsView } from "./views/BandsView";
@@ -18,6 +18,7 @@ import { SaveLoadModal } from "@components/ui/SaveLoadModal";
 import { ObjectivesModal } from "./ObjectivesModal";
 import { useConfirm } from "@components/ui/ConfirmDialog";
 import { useGameStore } from "@stores/gameStore";
+import { useUiHandoff } from "@stores/uiHandoffStore";
 import { haptics } from "@utils/mobile";
 import { audio } from "@utils/simpleAudio";
 import { turnResolutionEngine, TurnResult, RunCeremony } from "@game/mechanics/TurnResolutionEngine";
@@ -80,18 +81,18 @@ const FlashChip: React.FC<{
     const t = setTimeout(() => setFlash(null), 600);
     return () => clearTimeout(t);
   }, [value]);
-  const fc = flash === 'up' ? '#3ad17e' : '#ff5c57';
+  const fc = flash === 'up' ? 'var(--snes-green)' : 'var(--snes-red)';
   const met = target !== undefined && value >= target;
   return (
     <span
       className={`snes-chip${flash ? ' btb-pop' : ''}`}
-      style={flash ? { borderColor: fc, boxShadow: `0 0 8px ${fc}66` } : met ? { borderColor: 'var(--snes-green)' } : undefined}
+      style={flash ? { borderColor: fc, boxShadow: `0 0 8px color-mix(in srgb, ${fc} 40%, transparent)` } : met ? { borderColor: 'var(--snes-green)' } : undefined}
       title={target !== undefined ? `${label ?? ''} ${value} of ${target} needed to win${met ? ' — cleared' : ''}`.trim() : label}
     >
       <span style={{ color }}>{icon}</span>
       <span>{value}</span>
       {target !== undefined && (
-        <span style={{ color: met ? 'var(--snes-green)' : 'var(--snes-ink-mute)' }}>
+        <span style={{ color: met ? 'var(--snes-green)' : 'var(--snes-ink-dim)' }}>
           /{target >= 1000 ? `${target / 1000}k` : target}
         </span>
       )}
@@ -243,10 +244,19 @@ export const MainGameView: React.FC<MainGameViewProps> = ({ onExitToMenu }) => {
     gameAudio.setMusicTrack(musicTrack);
   }, [musicTrack]);
 
-  const handleViewChange = (view: ViewType) => {
+  const handleViewChange = useCallback((view: ViewType) => {
     setCurrentView(view);
     haptics.light();
-  };
+  }, []);
+
+  // Cross-view hand-offs ("Book a show here" on the map, "Show on map" in the
+  // sheets and lists) ask for a tab through the UI-only handoff store.
+  const requestedView = useUiHandoff((s) => s.requestedView);
+  useEffect(() => {
+    if (!requestedView) return;
+    handleViewChange(requestedView);
+    useUiHandoff.getState().clearRequestedView();
+  }, [requestedView, handleViewChange]);
 
   const handleNextTurn = async () => {
     if (resolvingRef.current) return; // ignore re-entrant taps
@@ -408,7 +418,7 @@ export const MainGameView: React.FC<MainGameViewProps> = ({ onExitToMenu }) => {
 
           <div className="snes-pixel game-hud__center">
             <span className="game-hud__city" title={currentCityName}>
-              <PixelIcon name="pin" size={12} style={{ flexShrink: 0 }} />
+              <PixelIcon name="pin" size={11} style={{ flexShrink: 0 }} />
               <span className="game-hud__city-name">{currentCityName}</span>
             </span>
             <span className="snes-chip game-hud__turn" title={stake?.blurb}>
@@ -529,7 +539,7 @@ export const MainGameView: React.FC<MainGameViewProps> = ({ onExitToMenu }) => {
             boxShadow: '0 4px 0 rgba(0, 0, 0, 0.4)',
           }}
         >
-          <div className="snes-pixel" style={{ fontSize: '10px', color: identityNotice.color, letterSpacing: 0, lineHeight: 1.6 }}>
+          <div className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink)', letterSpacing: 0, lineHeight: 1.6 }}>
             {identityNotice.line}
           </div>
           <div style={{ color: 'var(--snes-ink-dim)', fontSize: '11px', fontStyle: 'italic', marginTop: '2px', lineHeight: 1.5 }}>

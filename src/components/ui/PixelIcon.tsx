@@ -24,7 +24,8 @@ const GLYPHS: Record<string, string[]> = {
   x:        ["#.......#","##.....##",".##...##.","..##.##..","...###...","..##.##..",".##...##.","##.....##","#.......#"],
   lock:     ["..#####..",".#.....#.",".#.....#.","#########","#########","#..###..#","#...#...#","#########","........."],
   unlock:   ["..#####..",".#.....#.",".#.......",".#.......","#########","#########","#..###..#","#...#...#","#########"],
-  pin:      ["..#####..",".#######.","#########","#..###..#","#..###..#","#########",".#######.","..#####..","...###...","....#....","....#...."],
+  // One centred hole — the old two-hole head read as a skull at HUD sizes.
+  pin:      ["..#####..",".#######.","###...###","###...###","###...###",".#######.","..#####..","...###...","...###...","....#....","....#...."],
   fire:     ["....#....","...##....","..###.#..","..###.##.",".#######.","#########","#########",".#######.","..#####.."],
   instinct: ["..#####..",".#.....#.","#.......#","#.......#",".#.....#.","..#####..","..#####..","...###...","..#####.."],
   trophy:   ["#########","#.#####.#","#.#####.#",".#####...","..###....","..###....","..#####..",".#######.","........."],
@@ -92,6 +93,11 @@ const GLYPHS: Record<string, string[]> = {
   bus:      ["............",".##########.",".#..#..#..#.",".##########.",".##########.",".##########.",".##########.","..##....##..","..##....##.."],
   train:    ["..#....##.","..#....##.",".###......",".###..####","#########.","#########.","#########.",".##....##.",".##....##."],
   thumb:    ["...##.....","..###.....","..###.....","..########",".#########",".########.",".#########","..#######.","..########",".........."],
+  // --- civic establishment glyphs (city map plates) ---
+  medic:    ["...###...","...###...","...###...","#########","#########","#########","...###...","...###...","...###..."],
+  envelope: [".........","#########","##.....##","#.#...#.#","#..#.#..#","#...#...#","#.......#","#########","........."],
+  bell:     ["....#....","...###...","..#####..","..#####..",".#######.",".#######.","#########",".........","...###..."],
+  book:     [".........",".###.###.","####.####","####.####","####.####","####.####","#########","....#....","........."],
 };
 
 // Forgiving concept aliases → canonical glyph, so callers can use intuitive names.
@@ -139,6 +145,14 @@ const ALIASES: Record<string, string> = {
 
 export type PixelIconName = keyof typeof GLYPHS | keyof typeof ALIASES;
 
+/** The raw bitmap rows for a glyph name or alias (undefined if unknown) — lets
+ *  canvas renderers (the city map plates) draw the SAME pixel art as the DOM icon. */
+// eslint-disable-next-line react-refresh/only-export-components
+export const getPixelGlyph = (name: string): string[] | undefined => {
+  const key = GLYPHS[name] ? name : ALIASES[name];
+  return key ? GLYPHS[key] : undefined;
+};
+
 interface PixelIconProps {
   name: string;
   /** Rendered square size in px (default 16). */
@@ -159,8 +173,7 @@ export const PixelIcon: React.FC<PixelIconProps> = ({
   title,
   style,
 }) => {
-  const key = GLYPHS[name] ? name : ALIASES[name];
-  const rows = key ? GLYPHS[key] : undefined;
+  const rows = getPixelGlyph(name);
   if (!rows) return null;
 
   const cols = Math.max(...rows.map((r) => r.length));
