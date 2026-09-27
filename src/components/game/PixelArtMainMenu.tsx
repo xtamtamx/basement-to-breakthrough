@@ -10,6 +10,7 @@ import { COMBO_CATALOG, loadDiscoveredCombos } from '@game/mechanics/SynergyEngi
 import { stakesManager } from '@game/mechanics/StakesManager';
 import { ACTIVE_MODES } from '@game/mechanics/modeUnlocks';
 import { useGameStore } from '@stores/gameStore';
+import { APP_VERSION } from '@/config/version';
 
 // The title screen has its own authored theme now — "Basement Light", composed
 // for the diorama (scripts/composeMusic.py) — at every career tier.
@@ -381,7 +382,7 @@ export const PixelArtMainMenu: React.FC<PixelArtMainMenuProps> = ({
           </div>
           <div className="menu-footer">
             <p className="version" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              v1.0.0 • Made with <PixelIcon name="fans" size={12} /> and <PixelIcon name="guitar" size={12} />
+              v{APP_VERSION} • Made with <PixelIcon name="fans" size={12} /> and <PixelIcon name="guitar" size={12} />
             </p>
           </div>
         </div>
@@ -398,7 +399,11 @@ export const PixelArtMainMenu: React.FC<PixelArtMainMenuProps> = ({
 
       <style>{`
         .pixel-main-menu {
-          position: relative; min-height: 100vh; min-height: 100dvh; overflow: hidden;
+          position: relative; min-height: 100vh; min-height: 100dvh;
+          /* clip, not hidden: the lights row overhangs by ~26px and a hidden box can
+             still be scrolled programmatically (scrollIntoView/focus), shifting the stage.
+             'hidden' first: WebKit before iOS 16 drops 'clip' (deployment target is 14). */
+          overflow: hidden; overflow: clip;
           display: flex; align-items: center; justify-content: center;
           font-family: 'Press Start 2P', ui-monospace, monospace; -webkit-font-smoothing: none;
           background: #140a1e;
@@ -670,7 +675,7 @@ export const PixelArtMainMenu: React.FC<PixelArtMainMenuProps> = ({
         .venue { color: var(--accent); }
         /* quiet collection ledger: ticket-stub ephemera under the tagline, not a HUD */
         .ledger { margin: clamp(4px,1vh,8px) 0 0; font-family: 'Bebas Neue','Oswald',sans-serif;
-          font-size: clamp(10px,1.2vw,14px); letter-spacing: 2px; color: #bfae94; text-transform: uppercase;
+          font-size: clamp(11px,1.2vw,14px); letter-spacing: 2px; color: #bfae94; text-transform: uppercase;
           text-shadow: 1px 1px 2px #000; opacity: 0; transition: opacity .6s ease .85s; }
         [data-revealed="true"] .ledger { opacity: .8; }
 
@@ -684,7 +689,7 @@ export const PixelArtMainMenu: React.FC<PixelArtMainMenuProps> = ({
         [data-revealed="true"] .menu-buttons > *:nth-child(4){transition-delay:.8s}
         .menu-footer { text-align: center; opacity: 0; transition: opacity .6s ease 1s; }
         [data-revealed="true"] .menu-footer { opacity: 1; }
-        .version { font-size: 9px; color: #d4c6e0; margin: 0; letter-spacing: 1px; text-transform: uppercase; text-shadow: 1px 1px 1px #000; }
+        .version { font-size: 11px; color: #d4c6e0; margin: 0; letter-spacing: 1px; text-transform: uppercase; text-shadow: 1px 1px 1px #000; }
 
         .pixel-main-menu { --accent: #f72585; }
         .pixel-main-menu[data-tier="dive"] { --accent: #4cc9f0; }

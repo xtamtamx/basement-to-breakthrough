@@ -20,13 +20,31 @@ import { eventCardSystem } from './EventCardSystem';
 import { objectiveManager } from './ObjectiveManager';
 import { progressionPathSystem } from './ProgressionPathSystem';
 import { stakesManager } from './StakesManager';
-import type { RunMode } from '@game/types';
+import { GamePhase, type RunMode } from '@game/types';
 import { captureRuntimeSnapshot } from '@game/persistence/runtimeSnapshot';
 import { cityRosterSlotBonus } from '@game/world/cityUnlocks';
 import { recordBandUnlocks } from '@game/world/bandUnlocks';
 import { BASE_ROSTER_SLOTS, ROSTER_SLOT_FLOOR } from '@game/constants/runConstants';
 
 let lastConfigId = 'classic';
+
+/**
+ * Is there a run the title's Continue can resume? A persisted store that is
+ * mid-run: past MENU (a turn has resolved) OR holding the run-start runtime
+ * snapshot (a turn-1 run — startNewRun snapshots before the first turn), and
+ * never a finished GAME_OVER board. The snapshot arm also rescues turn-1 runs
+ * that builds before the PLANNING fix persisted with phase still MENU.
+ */
+export function isResumableRun(
+  state: { phase: GamePhase; runtimeSnapshot: unknown },
+  hasStorage: boolean,
+): boolean {
+  return (
+    hasStorage &&
+    (state.phase !== GamePhase.MENU || state.runtimeSnapshot != null) &&
+    state.phase !== GamePhase.GAME_OVER
+  );
+}
 
 export interface RunStartInfo {
   run: RunState;
@@ -141,8 +159,9 @@ export async function startNewRun(
       : starterPool[Math.floor(Math.random() * starterPool.length)];
   synergyManager.acquireSynergy(starter, 1);
   // Snapshot NOW so a refresh before the first turn keeps the starter (snapshots
-  // are otherwise only captured at end-of-turn / on booking).
-  useGameStore.setState({ runtimeSnapshot: captureRuntimeSnapshot() });
+  // are otherwise only captured at end-of-turn / on booking). The run is live
+  // from here: leave MENU so the title offers Continue for a turn-1 run too.
+  useGameStore.setState({ runtimeSnapshot: captureRuntimeSnapshot(), phase: GamePhase.PLANNING });
 
   return {
     run,

@@ -39,8 +39,13 @@ export const SceneIdentityMeter: React.FC<{ open: boolean; onToggle: () => void;
       className="snes-panel"
       style={{
         ...(inline
-          ? { position: 'relative', width: '100%' }
+          ? { position: 'relative', width: '100%', height: '100%' }
           : { position: 'absolute', top: '12px', left: '12px', width: open ? '212px' : '168px', zIndex: 5 }),
+        // Top-aligned (a button centres its content) so the panel can stretch to
+        // its row-mates in the More sheet without the content floating mid-panel.
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'flex-start',
         padding: '8px 9px',
         border: '2px solid var(--snes-void)',
         boxShadow: 'inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void)',
@@ -57,7 +62,7 @@ export const SceneIdentityMeter: React.FC<{ open: boolean; onToggle: () => void;
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          fontSize: '9px',
+          fontSize: '11px',
           letterSpacing: 0,
           color: 'var(--snes-ink-dim)',
           marginBottom: '6px',
@@ -73,7 +78,8 @@ export const SceneIdentityMeter: React.FC<{ open: boolean; onToggle: () => void;
           position: 'relative',
           height: '8px',
           borderRadius: 0,
-          background: 'linear-gradient(90deg, #ff5c57 0%, #ffd23f 50%, #3ad17e 100%)',
+          // Skin tokens, not the old neon hex (its #ffd23f midpoint was ~1:1 on paper).
+          background: 'linear-gradient(90deg, var(--snes-red) 0%, var(--snes-gold) 50%, var(--snes-green) 100%)',
           boxShadow: 'inset 0 0 0 1px var(--snes-void)',
         }}
       >
@@ -98,7 +104,7 @@ export const SceneIdentityMeter: React.FC<{ open: boolean; onToggle: () => void;
         style={{
           display: 'flex',
           justifyContent: 'space-between',
-          fontSize: '8px',
+          fontSize: '11px',
           color: 'var(--snes-ink-dim)',
           marginTop: '3px',
         }}
@@ -115,7 +121,7 @@ export const SceneIdentityMeter: React.FC<{ open: boolean; onToggle: () => void;
           alignItems: 'center',
           gap: '5px',
           marginTop: '6px',
-          fontSize: '9px',
+          fontSize: '11px',
           color: 'var(--snes-ink)',
         }}
       >
@@ -136,7 +142,7 @@ export const SceneIdentityMeter: React.FC<{ open: boolean; onToggle: () => void;
         <>
           <p
             style={{
-              fontSize: '10px',
+              fontSize: '11px',
               lineHeight: 1.4,
               color: 'var(--snes-ink-dim)',
               margin: '6px 0 8px',
@@ -158,9 +164,10 @@ export const SceneIdentityMeter: React.FC<{ open: boolean; onToggle: () => void;
                     display: 'flex',
                     alignItems: 'center',
                     gap: '5px',
-                    fontSize: '9px',
-                    color: current ? 'var(--snes-ink)' : 'var(--snes-ink-mute)',
-                    opacity: current ? 1 : 0.7,
+                    fontSize: '11px',
+                    // The other rungs are the legend, not disabled: readable ink-dim
+                    // (the faded swatch + "you" marker carry the current tier).
+                    color: current ? 'var(--snes-ink)' : 'var(--snes-ink-dim)',
                   }}
                 >
                   <span
@@ -174,7 +181,7 @@ export const SceneIdentityMeter: React.FC<{ open: boolean; onToggle: () => void;
                     }}
                   />
                   <span>{t.label}</span>
-                  {current && <span style={{ color: 'var(--snes-ink-mute)' }}>◄ you</span>}
+                  {current && <span style={{ color: 'var(--snes-ink-dim)' }}>◄ you</span>}
                 </div>
               );
             })}

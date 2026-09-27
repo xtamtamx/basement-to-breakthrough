@@ -168,6 +168,21 @@ export const RunEndScreen: React.FC<RunEndScreenProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Grade reveal — graded by the stake you beat (Open Mic→C … No Future→S),
+  // bumped a letter by a new high score.
+  const GRADES = ['C', 'B', 'A', 'S'];
+  const GRADE_COLOR: Record<string, string> = { S: 'var(--snes-gold)', A: 'var(--snes-purple)', B: 'var(--snes-cyan)', C: 'var(--snes-green)', F: 'var(--snes-red)' };
+  const grade = isWin ? GRADES[Math.min(3, (ceremony?.stakeTier ?? 0) + (ceremony?.newHighScore ? 1 : 0))] : 'F';
+  const gradeColor = GRADE_COLOR[grade];
+
+  const sectionLabel: React.CSSProperties = {
+    fontSize: '11px',
+    textTransform: 'uppercase',
+    color: 'var(--snes-ink-dim)',
+    fontWeight: 700,
+    letterSpacing: '0.06em',
+  };
+
   return (
     <div
       style={{
@@ -195,7 +210,7 @@ export const RunEndScreen: React.FC<RunEndScreenProps> = ({
           backgroundColor: 'var(--snes-bg)',
           border: `3px solid ${config.accent}`,
           borderRadius: 0, // SNES frame: square corners, void outer ring + hard drop
-          maxWidth: '680px',
+          maxWidth: '720px',
           width: '100%',
           maxHeight: '94vh',
           display: 'flex',
@@ -204,25 +219,30 @@ export const RunEndScreen: React.FC<RunEndScreenProps> = ({
           boxShadow: 'inset 2px 2px 0 0 rgba(255,255,255,0.12), inset -2px -2px 0 0 rgba(0,0,0,0.5), 0 0 0 3px var(--snes-void), 6px 6px 0 0 var(--snes-void)',
         }}
       >
-        {/* Scrollable body — keeps the action buttons pinned on short
-            (landscape phone) viewports */}
-        <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0 }}>
-        {/* Header */}
+        {/* Scrollable body — landscape two-column: the outcome (verdict, grade,
+            score, Scene Points) on the left so it's in view on open; the numbers
+            and the rewards on the right. The action row stays pinned below. */}
         <div
           style={{
-            padding: '14px 20px 10px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '14px',
+            overflowY: 'auto',
+            flex: '1 1 auto',
+            minHeight: 0,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+            alignItems: 'stretch',
           }}
         >
-          <div style={{ lineHeight: 1, color: config.accent, flexShrink: 0 }}>
-            <PixelIcon name={config.icon} size={36} />
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
+        {/* ===== Left column: the outcome ===== */}
+        <div style={{ padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div style={{ lineHeight: 1, color: config.accent, flexShrink: 0 }}>
+              <PixelIcon name={config.icon} size={32} />
+            </div>
             <h1
               className="snes-pixel"
               style={{
+                flex: 1,
+                minWidth: 0,
                 fontSize: '16px',
                 margin: 0,
                 color: isWin ? 'var(--snes-gold)' : 'var(--snes-ink)',
@@ -232,118 +252,161 @@ export const RunEndScreen: React.FC<RunEndScreenProps> = ({
             >
               {config.title}
             </h1>
-            <p style={{ color: 'var(--snes-ink-dim)', fontSize: '13px', margin: '6px 0 0' }}>
-              {config.subtitle}
-            </p>
+            {/* The run's emotional payoff, so it slams in LAST, after every unlock
+                chip has landed. (Glow lives on an inner span: btb-pop and btb-glow
+                both set `animation`, so stacking them on one element would cancel
+                the pop.) */}
+            <div
+              className="btb-pop"
+              style={{
+                flexShrink: 0,
+                width: '54px',
+                height: '54px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: `3px solid ${gradeColor}`,
+                color: gradeColor,
+                fontSize: '32px',
+                fontWeight: 900,
+                lineHeight: 1,
+                background: 'var(--snes-bg-2)',
+                boxShadow: `0 0 12px 0 ${gradeColor}66`,
+                animationDelay: `${gradeDelayMs}ms`,
+              }}
+              aria-label={`Grade ${grade}`}
+            >
+              <span className={grade === 'S' ? 'btb-glow' : undefined}>{grade}</span>
+            </div>
           </div>
-          {/* Grade reveal — graded by the stake you beat (Open Mic→C … No Future→S),
-              bumped a letter by a new high score. The run's emotional payoff, so it
-              slams in LAST, after every unlock chip has landed. (Glow lives on an
-              inner span: btb-pop and btb-glow both set `animation`, so stacking
-              them on one element would cancel the pop.) */}
-          {(() => {
-            const GRADES = ['C', 'B', 'A', 'S'];
-            const GRADE_COLOR: Record<string, string> = { S: 'var(--snes-gold)', A: 'var(--snes-purple)', B: 'var(--snes-cyan)', C: 'var(--snes-green)', F: 'var(--snes-red)' };
-            const idx = Math.min(3, (ceremony?.stakeTier ?? 0) + (ceremony?.newHighScore ? 1 : 0));
-            const grade = isWin ? GRADES[idx] : 'F';
-            const color = GRADE_COLOR[grade];
-            return (
-              <div
-                className="btb-pop"
-                style={{
-                  flexShrink: 0,
-                  width: '58px',
-                  height: '58px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  border: `3px solid ${color}`,
-                  color,
-                  fontSize: '34px',
-                  fontWeight: 900,
-                  lineHeight: 1,
-                  background: 'var(--snes-bg-2)',
-                  boxShadow: `0 0 12px 0 ${color}66`,
-                  animationDelay: `${gradeDelayMs}ms`,
-                }}
-                aria-label={`Grade ${grade}`}
-              >
-                <span className={grade === 'S' ? 'btb-glow' : undefined}>{grade}</span>
-              </div>
-            );
-          })()}
-        </div>
+          <p style={{ color: 'var(--snes-ink-dim)', fontSize: '13px', margin: 0, lineHeight: 1.4 }}>
+            {config.subtitle}
+          </p>
 
-        {/* Loss teaching: the mode's REAL win conditions with live progress, so a
-            FADE_OUT says exactly which bar was missed and how close it was. */}
-        {!isWin && (
-          <div style={{ backgroundColor: 'var(--snes-bg-2)', padding: '10px 20px 12px' }}>
+          {/* Ceremony: score + Scene Points */}
+          {ceremony && (
             <div
               style={{
-                fontSize: '11px',
-                textTransform: 'uppercase',
-                color: 'var(--snes-ink-dim)',
-                fontWeight: 700,
-                marginBottom: '8px',
-                letterSpacing: '0.06em',
+                backgroundColor: 'var(--snes-bg-2)',
+                padding: '10px 12px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'baseline',
+                gap: '12px',
               }}
             >
-              The win needed — by turn <span style={{ color: 'var(--snes-gold)' }}>{result.maxTurns}</span>
-            </div>
-            {winProgress.length > 0 ? (
-              winProgress.map((p) => {
-                const met = p.current >= p.target;
-                const pct = Math.max(0, Math.min(100, Math.round((p.current / p.target) * 100)));
-                return (
-                  <div key={p.description} style={{ marginBottom: '7px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '12px', marginBottom: '3px' }}>
-                      <span style={{ color: 'var(--snes-ink)' }}>{p.description}</span>
-                      <span style={{ color: met ? 'var(--snes-green)' : 'var(--snes-gold)', fontWeight: 700, flexShrink: 0 }}>
-                        {p.current.toLocaleString()}/{p.target.toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="snes-progress">
-                      <div
-                        className="snes-progress__fill"
-                        style={{ width: `${pct}%`, background: met ? 'var(--snes-green)' : 'var(--snes-gold)' }}
-                      />
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <div style={{ fontSize: '12px', color: 'var(--snes-ink-dim)' }}>
-                Win by hitting this mode's targets before the final turn.
+              <div>
+                <div style={sectionLabel}>Final Score</div>
+                <div style={{ fontSize: '24px', fontWeight: 900, color: 'var(--snes-ink)' }}>
+                  <CountUp value={ceremony.score} />
+                  {ceremony.newHighScore && (
+                    <span
+                      style={{
+                        marginLeft: '8px',
+                        fontSize: '12px',
+                        color: 'var(--snes-gold)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <PixelIcon name="fame" size={12} /> NEW BEST
+                    </span>
+                  )}
+                </div>
               </div>
-            )}
-          </div>
-        )}
+              <div style={{ textAlign: 'right' }}>
+                <div style={sectionLabel}>Scene Points Earned</div>
+                <div style={{ fontSize: '24px', fontWeight: 900, color: 'var(--snes-magenta)' }}>
+                  <CountUp value={ceremony.fameEarned} prefix="+" />
+                </div>
+                {ceremony.stakeFameMult > 1 && (
+                  <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--snes-gold)' }}>
+                    stake bonus ×{ceremony.stakeFameMult}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
-        {/* Stats */}
-        <div style={{ backgroundColor: 'var(--snes-bg-2)', padding: '12px 20px' }}>
-          <div
-            style={{
-              fontSize: '11px',
-              textTransform: 'uppercase',
-              color: 'var(--snes-ink-dim)',
-              fontWeight: 700,
-              marginBottom: '8px',
-              letterSpacing: '0.06em',
-            }}
-          >
-            Final Stats
-          </div>
+          {/* Loss teaching: the mode's REAL win conditions with live progress, so a
+              FADE_OUT says exactly which bar was missed and how close it was. */}
+          {!isWin && (
+            <div style={{ backgroundColor: 'var(--snes-bg-2)', padding: '10px 12px' }}>
+              <div style={{ ...sectionLabel, marginBottom: '8px' }}>
+                The win needed — by turn <span style={{ color: 'var(--snes-gold)' }}>{result.maxTurns}</span>
+              </div>
+              {winProgress.length > 0 ? (
+                winProgress.map((p) => {
+                  const met = p.current >= p.target;
+                  const pct = Math.max(0, Math.min(100, Math.round((p.current / p.target) * 100)));
+                  return (
+                    <div key={p.description} style={{ marginBottom: '7px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '12px', marginBottom: '3px' }}>
+                        <span style={{ color: 'var(--snes-ink)' }}>{p.description}</span>
+                        <span style={{ color: met ? 'var(--snes-green)' : 'var(--snes-gold)', fontWeight: 700, flexShrink: 0 }}>
+                          {p.current.toLocaleString()}/{p.target.toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="snes-progress">
+                        <div
+                          className="snes-progress__fill"
+                          style={{ width: `${pct}%`, background: met ? 'var(--snes-green)' : 'var(--snes-gold)' }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div style={{ fontSize: '12px', color: 'var(--snes-ink-dim)' }}>
+                  Win by hitting this mode's targets before the final turn.
+                </div>
+              )}
+            </div>
+          )}
+
+          {ceremony && (
+            <div
+              style={{
+                paddingTop: '8px',
+                borderTop: '1px solid var(--snes-ink-mute)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: '11px',
+                color: 'var(--snes-ink-dim)',
+                flexWrap: 'wrap',
+                gap: '4px',
+              }}
+            >
+              <span>
+                Scene legacy: run #{ceremony.lifetime.totalRuns} ·{' '}
+                {ceremony.lifetime.fame.toLocaleString()} Scene Points banked
+              </span>
+              {(ceremony.nextRunBonuses.startingMoney > 0 ||
+                ceremony.nextRunBonuses.startingReputation > 0) && (
+                <span style={{ color: 'var(--snes-green)' }}>
+                  Next run: +${ceremony.nextRunBonuses.startingMoney} · +
+                  {ceremony.nextRunBonuses.startingReputation} rep
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* ===== Right column: the numbers, then the rewards ===== */}
+        <div style={{ backgroundColor: 'var(--snes-bg-2)', padding: '12px 16px', minWidth: 0 }}>
+          <div style={{ ...sectionLabel, marginBottom: '8px' }}>Final Stats</div>
           <div
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: '8px',
+              gap: '6px',
             }}
           >
             <StatBox label="Turn" value={result.turn} suffix={`/${result.maxTurns}`} highlight={result.turn >= result.maxTurns - 4} />
             <StatBox label="Shows" value={result.finalStats.showsPlayed} icon="note" />
             <StatBox
-              label="Reputation"
+              label="Rep"
               value={result.finalStats.reputation}
               icon="fame"
               highlight={result.finalStats.reputation >= repTarget}
@@ -367,75 +430,15 @@ export const RunEndScreen: React.FC<RunEndScreenProps> = ({
               negative={result.finalStats.stress >= 80}
             />
           </div>
-        </div>
 
-        {/* Ceremony: score, fame, and scene legacy */}
-        {ceremony && (
-          <div style={{ backgroundColor: 'var(--snes-bg-2)', padding: '12px 20px' }}>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'baseline',
-              }}
-            >
-              <div>
-                <div
-                  style={{
-                    fontSize: '11px',
-                    textTransform: 'uppercase',
-                    color: 'var(--snes-ink-dim)',
-                    fontWeight: 700,
-                  }}
-                >
-                  Final Score
-                </div>
-                <div style={{ fontSize: '24px', fontWeight: 900, color: 'var(--snes-ink)' }}>
-                  <CountUp value={ceremony.score} />
-                  {ceremony.newHighScore && (
-                    <span
-                      style={{
-                        marginLeft: '8px',
-                        fontSize: '12px',
-                        color: 'var(--snes-gold)',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      <PixelIcon name="fame" size={12} /> NEW BEST
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <div
-                  style={{
-                    fontSize: '11px',
-                    textTransform: 'uppercase',
-                    color: 'var(--snes-ink-dim)',
-                    fontWeight: 700,
-                  }}
-                >
-                  Scene Points Earned
-                </div>
-                <div style={{ fontSize: '24px', fontWeight: 900, color: 'var(--snes-magenta)' }}>
-                  <CountUp value={ceremony.fameEarned} prefix="+" />
-                </div>
-                {ceremony.stakeFameMult > 1 && (
-                  <div style={{ fontSize: '10px', fontWeight: 800, color: 'var(--snes-gold)' }}>
-                    stake bonus ×{ceremony.stakeFameMult}
-                  </div>
-                )}
-              </div>
-            </div>
-
+          {ceremony && (
+            <>
             {isWin && ceremony.stakesCleared > 0 && (
               <div
                 className="btb-pop"
                 style={{
                   ...chipDelay(),
-                  marginTop: '10px', padding: '10px 12px',
+                  marginTop: '10px', padding: '8px 12px',
                   border: '2px solid var(--snes-cyan)', background: 'rgba(76,201,240,0.12)',
                   display: 'flex', alignItems: 'center', gap: '8px',
                 }}
@@ -461,7 +464,7 @@ export const RunEndScreen: React.FC<RunEndScreenProps> = ({
 
             {ceremony.completedObjectives.length > 0 && (
               <div style={{ marginTop: '8px' }}>
-                <div style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--snes-ink-dim)', fontWeight: 700, marginBottom: '2px' }}>
+                <div style={{ ...sectionLabel, letterSpacing: 0, marginBottom: '2px' }}>
                   Challenges Cleared (+{ceremony.objectiveBonus} Scene Points)
                 </div>
                 {ceremony.completedObjectives.map((o) => (
@@ -479,7 +482,7 @@ export const RunEndScreen: React.FC<RunEndScreenProps> = ({
                 style={{
                   ...chipDelay(),
                   marginTop: '10px',
-                  padding: '10px 12px',
+                  padding: '8px 12px',
                   border: '2px solid var(--snes-purple)',
                   background: 'rgba(199,125,255,0.12)',
                   display: 'flex',
@@ -500,7 +503,7 @@ export const RunEndScreen: React.FC<RunEndScreenProps> = ({
                 style={{
                   ...chipDelay(),
                   marginTop: '10px',
-                  padding: '10px 12px',
+                  padding: '8px 12px',
                   border: '2px solid var(--snes-gold)',
                   background: 'rgba(255,210,63,0.12)',
                   display: 'flex',
@@ -519,7 +522,7 @@ export const RunEndScreen: React.FC<RunEndScreenProps> = ({
                 logo lockup + genre + a one-sentence bio tease. Sign them next run. */}
             {unlockedBands.length > 0 && (
               <div style={{ marginTop: '10px' }}>
-                <div style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--snes-green)', fontWeight: 700, marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px', letterSpacing: '0.06em' }}>
+                <div style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--snes-ink)', fontWeight: 700, marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px', letterSpacing: '0.06em' }}>
                   <PixelIcon name="guitar" size={14} color="var(--snes-green)" />
                   {unlockedBands.length === 1 ? 'New band unlocked — sign them next run!' : `${unlockedBands.length} new bands unlocked — sign them next run!`}
                 </div>
@@ -539,7 +542,7 @@ export const RunEndScreen: React.FC<RunEndScreenProps> = ({
                       <>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                           <BandLogo band={band} variant="card" style={{ color: 'var(--snes-ink)' }} />
-                          <span className="snes-pixel" style={{ flexShrink: 0, fontSize: '9px', color: 'var(--snes-green)', letterSpacing: 0, border: '2px solid var(--snes-green)', padding: '2px 5px' }}>
+                          <span className="snes-pixel" style={{ flexShrink: 0, fontSize: '11px', color: 'var(--snes-ink)', letterSpacing: 0, border: '2px solid var(--snes-green)', padding: '2px 5px' }}>
                             {titleCase(band.genre)}
                           </span>
                         </div>
@@ -558,84 +561,47 @@ export const RunEndScreen: React.FC<RunEndScreenProps> = ({
                 ))}
               </div>
             )}
-
-            <div
-              style={{
-                marginTop: '10px',
-                paddingTop: '8px',
-                borderTop: '1px solid var(--snes-ink-mute)',
-                display: 'flex',
-                justifyContent: 'space-between',
-                fontSize: '11px',
-                color: 'var(--snes-ink-dim)',
-                flexWrap: 'wrap',
-                gap: '4px',
-              }}
-            >
-              <span>
-                Scene legacy: run #{ceremony.lifetime.totalRuns} ·{' '}
-                {ceremony.lifetime.fame.toLocaleString()} fame banked
-              </span>
-              {(ceremony.nextRunBonuses.startingMoney > 0 ||
-                ceremony.nextRunBonuses.startingReputation > 0) && (
-                <span style={{ color: 'var(--snes-green)' }}>
-                  Next run: +${ceremony.nextRunBonuses.startingMoney} · +
-                  {ceremony.nextRunBonuses.startingReputation} rep
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-
+            </>
+          )}
+        </div>
         </div>
         {/* End scrollable body */}
 
-        {/* Actions (pinned footer) */}
+        {/* Actions (pinned footer) — ONE row of 44px keys, lowest-commitment
+            first: Main Menu (ghost) | New Game | Climb (primary, when offered). */}
         <div
           style={{
-            padding: '12px 20px 16px',
+            padding: '10px 16px 12px',
             display: 'flex',
-            flexDirection: 'column',
             gap: '10px',
             flexShrink: 0,
-            borderTop: '1px solid rgba(255,255,255,0.1)',
+            borderTop: '1px solid var(--snes-line)',
             backgroundColor: 'var(--snes-bg-2)',
           }}
         >
-          {canClimb && (
-            <button
-              onClick={onClimb}
-              className="snes-btn"
-              style={{
-                width: '100%',
-                minHeight: '48px',
-              }}
-            >
-              <PixelIcon name="play" size={12} /> Climb · {nextStakeName}
-            </button>
-          )}
-          <div style={{ display: 'flex', gap: '12px' }}>
           <button
             onClick={onMainMenu}
             className="snes-btn snes-btn--ghost"
-            style={{
-              flex: 1,
-              minHeight: '44px',
-            }}
+            style={{ flex: 1, minHeight: '44px' }}
           >
             Main Menu
           </button>
           <button
             onClick={onPlayAgain}
             className={isWin ? 'snes-btn snes-btn--gold' : 'snes-btn snes-btn--green'}
-            style={{
-              flex: 1,
-              minHeight: '44px',
-            }}
+            style={{ flex: 1, minHeight: '44px' }}
           >
             {canClimb ? 'New Game' : isWin ? 'Play Again' : 'Try Again'}
           </button>
-          </div>
+          {canClimb && (
+            <button
+              onClick={onClimb}
+              className="snes-btn"
+              style={{ flex: 1.3, minHeight: '44px' }}
+            >
+              <PixelIcon name="play" size={12} /> Climb · {nextStakeName}
+            </button>
+          )}
         </div>
       </div>
     </div>

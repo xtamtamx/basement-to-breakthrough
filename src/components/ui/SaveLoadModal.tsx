@@ -3,7 +3,8 @@ import { useGameStore } from '@stores/gameStore';
 import { saveGameManager, SaveMetadata } from '@game/persistence/SaveGameManager';
 import { formatMoney } from '@utils/formatters';
 import { haptics } from '@utils/mobile';
-import { Save, Upload, Trash2, Calendar, DollarSign, Star, Users, Clock, AlertCircle, CheckCircle } from 'lucide-react';
+import { runManager } from '@game/mechanics/RunManager';
+import { PixelIcon } from './PixelIcon';
 import { SnesModal } from './SnesModal';
 import { useConfirm } from './ConfirmDialog';
 
@@ -40,13 +41,18 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
     }
   };
   
+  // Default save name: short, and in the HUD's words (the stats grid below each
+  // save already carries money/rep/fans, so the name needn't repeat them).
+  const modeName = runManager.getCurrentRun()?.config.name.replace(/ Run$/, '') ?? 'Run';
+  const autoName = `Turn ${gameStore.currentRound} · ${modeName}`;
+
   const handleSave = async () => {
     setLoading(true);
     setError(null);
     setSuccess(null);
     
     try {
-      await gameStore.saveGame(saveName || undefined);
+      await gameStore.saveGame(saveName.trim() || autoName);
       setSuccess('Game saved successfully!');
       setSaveName('');
       await loadSaves();
@@ -114,7 +120,9 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
     const now = new Date();
     const diffInHours = (now.getTime() - date.getTime()) / (1000 * 60 * 60);
     
-    if (diffInHours < 1) {
+    if (diffInHours < 1 / 60) {
+      return 'Just now';
+    } else if (diffInHours < 1) {
       const mins = Math.floor(diffInHours * 60);
       return `${mins} minute${mins !== 1 ? 's' : ''} ago`;
     } else if (diffInHours < 24) {
@@ -129,6 +137,30 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
   };
   
   if (!isOpen) return null;
+
+  // Tab: 44px tall, same look for both; the active one gets the accent rule.
+  const tabStyle = (active: boolean): React.CSSProperties => ({
+    flex: 1,
+    padding: '10px',
+    minHeight: '44px',
+    backgroundColor: active ? 'var(--snes-bg-2)' : 'transparent',
+    color: active ? 'var(--snes-ink)' : 'var(--snes-ink-dim)',
+    border: 'none',
+    borderBottom: active ? '2px solid var(--snes-magenta)' : '2px solid transparent',
+    fontSize: 'var(--t-sm)',
+    textTransform: 'uppercase',
+    letterSpacing: 0,
+    cursor: 'pointer',
+    transition: 'none',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '8px'
+  });
+
+  // Stat values in ink (the gold/green hues were 3.8-4.1:1 on paper); the hue
+  // stays on the icons.
+  const statLabel: React.CSSProperties = { color: 'var(--snes-ink-dim)', fontSize: 'var(--t-sm)' };
   
   return (
     <SnesModal
@@ -139,12 +171,13 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
       accent="var(--snes-magenta)"
       footer={activeTab === 'save' && (
         <button className="snes-btn" onClick={handleSave} disabled={loading} style={{ width: '100%', minHeight: '44px' }}>
-          <Save size={18} />
+          <PixelIcon name="save" size={14} />
           {loading ? 'Saving...' : 'Save Game'}
         </button>
       )}
     >
-      <div>
+      {/* min-height keeps the sheet the same size on both tabs (no re-center jump) */}
+      <div style={{ minHeight: '290px' }}>
         {/* Tabs */}
         <div style={{
           display: 'flex',
@@ -153,52 +186,20 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
           <button
             className="snes-pixel"
             onClick={() => setActiveTab('save')}
-            style={{
-              flex: 1,
-              padding: '16px',
-              minHeight: '44px',
-              backgroundColor: activeTab === 'save' ? 'var(--snes-bg-2)' : 'transparent',
-              color: activeTab === 'save' ? 'var(--snes-magenta)' : 'var(--snes-ink-mute)',
-              border: 'none',
-              borderBottom: activeTab === 'save' ? '2px solid var(--snes-magenta)' : '2px solid transparent',
-              fontSize: 'var(--t-sm)',
-              textTransform: 'uppercase',
-              letterSpacing: 0,
-              cursor: 'pointer',
-              transition: 'none',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px'
-            }}
+            aria-pressed={activeTab === 'save'}
+            style={tabStyle(activeTab === 'save')}
           >
-            <Save size={18} />
-            Save Game
+            <PixelIcon name="save" size={14} />
+            Save
           </button>
           <button
             className="snes-pixel"
             onClick={() => setActiveTab('load')}
-            style={{
-              flex: 1,
-              padding: '16px',
-              minHeight: '44px',
-              backgroundColor: activeTab === 'load' ? 'var(--snes-bg-2)' : 'transparent',
-              color: activeTab === 'load' ? 'var(--snes-magenta)' : 'var(--snes-ink-mute)',
-              border: 'none',
-              borderBottom: activeTab === 'load' ? '2px solid var(--snes-magenta)' : '2px solid transparent',
-              fontSize: 'var(--t-sm)',
-              textTransform: 'uppercase',
-              letterSpacing: 0,
-              cursor: 'pointer',
-              transition: 'none',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px'
-            }}
+            aria-pressed={activeTab === 'load'}
+            style={tabStyle(activeTab === 'load')}
           >
-            <Upload size={18} />
-            Load Game
+            <PixelIcon name="play" size={14} />
+            Load
           </button>
         </div>
 
@@ -222,7 +223,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
               gap: '8px',
               fontSize: '13px'
             }}>
-              <AlertCircle size={16} />
+              <PixelIcon name="warning" size={14} />
               {error}
             </div>
           )}
@@ -240,7 +241,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
               gap: '8px',
               fontSize: '13px'
             }}>
-              <CheckCircle size={16} />
+              <PixelIcon name="check" size={14} />
               {success}
             </div>
           )}
@@ -266,26 +267,26 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
                   gap: '6px 12px'
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Calendar size={16} color="var(--snes-ink-dim)" />
+                    <PixelIcon name="calendar" size={14} color="var(--snes-ink-dim)" />
                     <span className="snes-pixel" style={{ color: 'var(--snes-ink-dim)', fontSize: 'var(--t-sm)' }}>
-                      Round {gameStore.currentRound}
+                      Turn {gameStore.currentRound}
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <DollarSign size={16} color="var(--snes-green)" />
-                    <span className="snes-pixel" style={{ color: 'var(--snes-green)', fontSize: 'var(--t-sm)' }}>
+                    <PixelIcon name="money" size={14} color="var(--snes-green)" />
+                    <span className="snes-pixel" style={{ color: 'var(--snes-ink)', fontSize: 'var(--t-sm)' }}>
                       {formatMoney(gameStore.money)}
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Star size={16} color="var(--snes-gold)" />
-                    <span className="snes-pixel" style={{ color: 'var(--snes-gold)', fontSize: 'var(--t-sm)' }}>
+                    <PixelIcon name="fame" size={14} color="var(--snes-gold)" />
+                    <span className="snes-pixel" style={{ color: 'var(--snes-ink)', fontSize: 'var(--t-sm)' }}>
                       {gameStore.reputation} Rep
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Users size={16} color="var(--snes-purple)" />
-                    <span className="snes-pixel" style={{ color: 'var(--snes-purple)', fontSize: 'var(--t-sm)' }}>
+                    <PixelIcon name="fans" size={14} color="var(--snes-purple)" />
+                    <span className="snes-pixel" style={{ color: 'var(--snes-ink)', fontSize: 'var(--t-sm)' }}>
                       {gameStore.fans} Fans
                     </span>
                   </div>
@@ -306,7 +307,8 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
                   className="snes-panel-inset"
                   value={saveName}
                   onChange={(e) => setSaveName(e.target.value)}
-                  placeholder="Enter a name for this save..."
+                  placeholder={autoName}
+                  aria-label="Save name (optional)"
                   style={{
                     width: '100%',
                     padding: '12px',
@@ -341,7 +343,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
                   padding: '40px'
                 }}>
                   <p className="snes-pixel" style={{ marginBottom: '12px', fontSize: 'var(--t-sm)', color: 'var(--snes-ink)' }}>No saved games found</p>
-                  <p style={{ fontSize: '13px', color: 'var(--snes-ink-mute)' }}>Save your game in the Save tab</p>
+                  <p style={{ fontSize: '13px', color: 'var(--snes-ink-dim)' }}>Save your game in the Save tab</p>
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -369,43 +371,30 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
                             display: 'flex',
                             alignItems: 'center',
                             gap: '8px',
-                            color: 'var(--snes-ink-mute)',
+                            color: 'var(--snes-ink-dim)',
                             fontSize: '12px'
                           }}>
-                            <Clock size={12} />
+                            <PixelIcon name="calendar" size={12} />
                             {formatDate(save.timestamp)}
                           </div>
                         </div>
-                        <div style={{ display: 'flex', gap: '8px' }}>
+                        <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
                           <button
                             className="snes-btn snes-btn--cyan snes-btn--sm"
                             onClick={() => handleLoad(save.id)}
-                            style={{
-                              minHeight: '44px'
-                            }}
+                            style={{ minHeight: '44px', fontSize: 'var(--t-sm)' }}
                           >
                             Load
                           </button>
+                          {/* Same key shape as Load, danger treatment */}
                           <button
-                            className="snes-panel-inset"
+                            className="snes-btn snes-btn--danger snes-btn--sm"
                             onClick={() => handleDelete(save.id)}
                             aria-label={`Delete save ${save.name}`}
-                            style={{
-                              width: '44px',
-                              height: '44px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              padding: 0,
-                              backgroundColor: 'var(--snes-bg-2)',
-                              color: 'var(--snes-red)',
-                              border: '2px solid var(--snes-red)',
-                              borderRadius: 0,
-                              cursor: 'pointer',
-                              transition: 'none'
-                            }}
+                            style={{ minHeight: '44px', fontSize: 'var(--t-sm)' }}
                           >
-                            <Trash2 size={16} />
+                            <PixelIcon name="x" size={10} />
+                            Delete
                           </button>
                         </div>
                       </div>
@@ -416,20 +405,20 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
                         fontSize: '12px'
                       }}>
                         <div>
-                          <span className="snes-pixel" style={{ color: 'var(--snes-ink-mute)', fontSize: 'var(--t-xs)' }}>Round</span>
+                          <span className="snes-pixel" style={statLabel}>Turn</span>
                           <div className="snes-pixel" style={{ color: 'var(--snes-ink)', fontSize: 'var(--t-sm)', marginTop: '4px' }}>{save.turnNumber}</div>
                         </div>
                         <div>
-                          <span className="snes-pixel" style={{ color: 'var(--snes-ink-mute)', fontSize: 'var(--t-xs)' }}>Money</span>
-                          <div className="snes-pixel" style={{ color: 'var(--snes-green)', fontSize: 'var(--t-sm)', marginTop: '4px' }}>{formatMoney(save.money)}</div>
+                          <span className="snes-pixel" style={statLabel}>Money</span>
+                          <div className="snes-pixel" style={{ color: 'var(--snes-ink)', fontSize: 'var(--t-sm)', marginTop: '4px' }}>{formatMoney(save.money)}</div>
                         </div>
                         <div>
-                          <span className="snes-pixel" style={{ color: 'var(--snes-ink-mute)', fontSize: 'var(--t-xs)' }}>Rep</span>
-                          <div className="snes-pixel" style={{ color: 'var(--snes-gold)', fontSize: 'var(--t-sm)', marginTop: '4px' }}>{save.reputation}</div>
+                          <span className="snes-pixel" style={statLabel}>Rep</span>
+                          <div className="snes-pixel" style={{ color: 'var(--snes-ink)', fontSize: 'var(--t-sm)', marginTop: '4px' }}>{save.reputation}</div>
                         </div>
                         <div>
-                          <span className="snes-pixel" style={{ color: 'var(--snes-ink-mute)', fontSize: 'var(--t-xs)' }}>Fans</span>
-                          <div className="snes-pixel" style={{ color: 'var(--snes-purple)', fontSize: 'var(--t-sm)', marginTop: '4px' }}>{save.fans}</div>
+                          <span className="snes-pixel" style={statLabel}>Fans</span>
+                          <div className="snes-pixel" style={{ color: 'var(--snes-ink)', fontSize: 'var(--t-sm)', marginTop: '4px' }}>{save.fans}</div>
                         </div>
                       </div>
                     </div>

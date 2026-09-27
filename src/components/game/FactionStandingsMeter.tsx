@@ -12,7 +12,16 @@ import { FACTION_DISPLAY_COLOR, FACTION_SHORT_NAME } from '@game/world/factionDi
  * Scene Identity meter in the "More" menu (pass `inline`).
  */
 
-const standingColor = (s: number): string => (s > 0 ? 'var(--snes-green)' : s < 0 ? 'var(--snes-red)' : 'var(--snes-ink-mute)');
+const standingColor = (s: number): string => (s > 0 ? 'var(--snes-green)' : s < 0 ? 'var(--snes-red)' : 'var(--snes-ink-dim)');
+
+// 2-3 letter tags so the collapsed row of dots says WHO each one is.
+const FACTION_TAG: Record<string, string> = {
+  'diy-purists': 'DIY',
+  'metal-elite': 'MTL',
+  'indie-crowd': 'IND',
+  'old-guard': 'OG',
+  'new-wave': 'NW',
+};
 
 // −100..100 → 0..1 for the bar marker.
 const pct = (s: number): number => (Math.max(-100, Math.min(100, s)) + 100) / 200;
@@ -24,6 +33,7 @@ export const FactionStandingsMeter: React.FC<{ open: boolean; onToggle: () => vo
   const rows = factions.map((f) => ({
     id: f.id,
     name: FACTION_SHORT_NAME[f.id] ?? f.name,
+    tag: FACTION_TAG[f.id] ?? (FACTION_SHORT_NAME[f.id] ?? f.name).slice(0, 3).toUpperCase(),
     color: FACTION_DISPLAY_COLOR[f.id] ?? 'var(--snes-ink-dim)',
     standing: Math.round(standings[f.id] ?? 0),
   }));
@@ -37,8 +47,13 @@ export const FactionStandingsMeter: React.FC<{ open: boolean; onToggle: () => vo
       className="snes-panel"
       style={{
         ...(inline
-          ? { position: 'relative', width: '100%' }
+          ? { position: 'relative', width: '100%', height: '100%' }
           : { position: 'absolute', top: '92px', left: '12px', width: open ? '212px' : '168px', zIndex: 5 }),
+        // Top-aligned (a button centres its content) so the panel can stretch to
+        // its row-mates in the More sheet without the content floating mid-panel.
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'flex-start',
         padding: '8px 9px',
         border: '2px solid var(--snes-void)',
         boxShadow: 'inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void)',
@@ -55,7 +70,7 @@ export const FactionStandingsMeter: React.FC<{ open: boolean; onToggle: () => vo
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          fontSize: '9px',
+          fontSize: '11px',
           letterSpacing: 0,
           color: 'var(--snes-ink-dim)',
           marginBottom: '7px',
@@ -65,16 +80,19 @@ export const FactionStandingsMeter: React.FC<{ open: boolean; onToggle: () => vo
         <span>{open ? '▲' : '▼'}</span>
       </div>
 
-      {/* Collapsed: a row of 5 faction dots, tinted, with their standing below */}
+      {/* Collapsed: a row of 5 tagged faction dots, with their standing below */}
       {!open && (
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px' }}>
           {rows.map((r) => (
-            <div key={r.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
-              <span style={{
-                width: '9px', height: '9px', background: r.color, borderRadius: '50%',
-                boxShadow: '0 0 0 1px var(--snes-void)', opacity: r.standing === 0 ? 0.5 : 1,
-              }} />
-              <span className="snes-pixel" style={{ fontSize: '9px', letterSpacing: 0, color: standingColor(r.standing) }}>
+            <div key={r.id} title={r.name} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+                <span style={{
+                  width: '9px', height: '9px', flexShrink: 0, background: r.color, borderRadius: '50%',
+                  boxShadow: '0 0 0 1px var(--snes-void)', opacity: r.standing === 0 ? 0.5 : 1,
+                }} />
+                <span className="snes-pixel" style={{ fontSize: '11px', letterSpacing: 0, color: 'var(--snes-ink-dim)' }}>{r.tag}</span>
+              </span>
+              <span className="snes-pixel" style={{ fontSize: '11px', letterSpacing: 0, color: standingColor(r.standing) }}>
                 {r.standing > 0 ? '+' : ''}{r.standing}
               </span>
             </div>
@@ -102,7 +120,7 @@ export const FactionStandingsMeter: React.FC<{ open: boolean; onToggle: () => vo
               </div>
             </div>
           ))}
-          <p style={{ fontSize: '9px', lineHeight: 1.5, color: 'var(--snes-ink-mute)', margin: '2px 0 0', fontStyle: 'italic' }}>
+          <p style={{ fontSize: '11px', lineHeight: 1.45, color: 'var(--snes-ink-dim)', margin: '2px 0 0', fontStyle: 'italic' }}>
             Play a faction's kind of bands to win its favor — at high standing their shows draw and earn more.
           </p>
         </div>

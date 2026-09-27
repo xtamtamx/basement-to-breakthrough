@@ -23,25 +23,28 @@ export const ConfirmDialog: React.FC<ConfirmOptions & { onConfirm: () => void; o
     ariaLabel={title ?? 'Confirm'}
     accent={danger ? 'var(--snes-red)' : undefined}
     maxWidth={360}
+    footer={
+      // Pinned footer row (canon: the primary CTA lives in the footer), 44px floor.
+      <div style={{ display: 'flex', gap: 'var(--s2)' }}>
+        {!notice && (
+          <button type="button" className="snes-btn snes-btn--ghost" style={{ flex: 1, minHeight: '44px' }} onClick={onCancel}>
+            {cancelLabel}
+          </button>
+        )}
+        <button
+          type="button"
+          className={`snes-btn${danger ? ' snes-btn--danger' : ''}`}
+          style={{ flex: 1, minHeight: '44px' }}
+          onClick={() => { (danger ? haptics.heavy : haptics.medium)?.(); onConfirm(); }}
+        >
+          {confirmLabel ?? (notice ? 'OK' : 'Confirm')}
+        </button>
+      </div>
+    }
   >
-    <p style={{ fontSize: 'var(--t-md)', color: 'var(--snes-ink-dim)', lineHeight: 1.5, margin: '0 0 var(--s4)', whiteSpace: 'pre-line' }}>
+    <p style={{ fontSize: 'var(--t-md)', color: 'var(--snes-ink-dim)', lineHeight: 1.5, margin: 0, whiteSpace: 'pre-line' }}>
       {message}
     </p>
-    <div style={{ display: 'flex', gap: 'var(--s2)' }}>
-      {!notice && (
-        <button type="button" className="snes-btn snes-btn--ghost" style={{ flex: 1 }} onClick={onCancel}>
-          {cancelLabel}
-        </button>
-      )}
-      <button
-        type="button"
-        className={`snes-btn${danger ? ' snes-btn--danger' : ''}`}
-        style={{ flex: 1 }}
-        onClick={() => { (danger ? haptics.heavy : haptics.medium)?.(); onConfirm(); }}
-      >
-        {confirmLabel ?? (notice ? 'OK' : 'Confirm')}
-      </button>
-    </div>
   </SnesModal>
 );
 

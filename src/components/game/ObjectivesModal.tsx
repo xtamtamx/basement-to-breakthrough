@@ -28,20 +28,21 @@ export const ObjectivesModal: React.FC<ObjectivesModalProps> = ({ onClose }) => 
         </span>
       }
       ariaLabel="Challenges"
-      maxWidth={460}
+      maxWidth={720}
       accent="var(--snes-purple)"
     >
       <div>
-        <p style={{ fontSize: '11px', color: 'var(--snes-ink-mute)', margin: '0 0 14px', lineHeight: 1.5 }}>
+        <p style={{ fontSize: '11px', color: 'var(--snes-ink-dim)', margin: '0 0 10px', lineHeight: 1.5 }}>
           Optional goals for this run. Clearing one banks bonus Scene Points at the end — no effect on the run itself.
         </p>
 
         {progress.length === 0 ? (
-          <p style={{ color: 'var(--snes-ink-mute)', textAlign: 'center', padding: '24px 12px', fontSize: '12px' }}>
+          <p style={{ color: 'var(--snes-ink-dim)', textAlign: 'center', padding: '24px 12px', fontSize: '12px' }}>
             No challenges this run.
           </p>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          // One row of cards on the wide-short sheet (a run rolls 3), not a list.
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px' }}>
             {progress.map((p) => {
               const def = objectiveManager.getDefinition(p.id);
               if (!def) return null;
@@ -54,21 +55,21 @@ export const ObjectivesModal: React.FC<ObjectivesModalProps> = ({ onClose }) => 
                   ? 'var(--snes-red)'
                   : 'var(--snes-purple)';
               return (
-                <div key={p.id} className="snes-panel-inset" style={{ padding: '12px', opacity: p.completed ? 1 : 0.96 }}>
+                <div key={p.id} className="snes-panel-inset" style={{ padding: '10px', opacity: p.completed ? 1 : 0.96, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: '10px', marginBottom: '6px' }}>
                     <h3 className="snes-pixel" style={{ fontSize: '11px', color: p.completed ? 'var(--snes-green)' : 'var(--snes-ink)', margin: 0, letterSpacing: 0, lineHeight: 1.4 }}>
                       {p.completed ? '✓ ' : ''}{def.title}
                     </h3>
-                    <span className="snes-pixel" style={{ fontSize: '10px', color: 'var(--snes-magenta)', letterSpacing: 0, flexShrink: 0 }}>
-                      +{def.fameReward} SP
+                    <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink)', letterSpacing: 0, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                      <PixelIcon name="fame" size={10} color="var(--snes-magenta)" />+{def.fameReward} SP
                     </span>
                   </div>
-                  <p style={{ fontSize: '11px', color: 'var(--snes-ink-dim)', margin: '0 0 8px', lineHeight: 1.4 }}>{def.description}</p>
+                  <p style={{ fontSize: '11px', color: 'var(--snes-ink-dim)', margin: '0 0 8px', lineHeight: 1.4, flex: 1 }}>{def.description}</p>
                   <div className="snes-progress" style={{ height: '8px' }}>
                     <div className="snes-progress__fill" style={{ width: `${pct}%`, background: accent }} />
                   </div>
                   {!p.completed && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '11px', color: blown ? 'var(--snes-red)' : 'var(--snes-ink-mute)', marginTop: '4px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '11px', color: blown ? 'var(--snes-red)' : 'var(--snes-ink-dim)', marginTop: '4px' }}>
                       <span>
                         {def.finalizeOnly && (blown ? 'Blown — no coming back from it' : 'Still clean — settles at run’s end')}
                       </span>

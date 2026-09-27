@@ -5,7 +5,6 @@ import { isModeUnlocked, modeUnlockRequiresId, modeOrderIndex } from "@game/mech
 import { TOURING_ENABLED } from "@/config/featureFlags";
 import { BASE_ROSTER_SLOTS } from "@game/constants/runConstants";
 import { haptics } from "@utils/mobile";
-import { DollarSign, Clock, Users } from "lucide-react";
 import { PixelIcon } from "@components/ui/PixelIcon";
 import { SnesModal } from "@components/ui/SnesModal";
 
@@ -93,7 +92,7 @@ export const RunModeSelector: React.FC<RunModeSelectorProps> = ({ onSelect, onCl
     <SnesModal
       title="Pick Your Run"
       ariaLabel="Choose a run mode"
-      maxWidth={600}
+      maxWidth={720}
       onClose={onClose}
       footer={selectedConfig && (
         <button
@@ -129,16 +128,16 @@ export const RunModeSelector: React.FC<RunModeSelectorProps> = ({ onSelect, onCl
                     border: "2px solid var(--snes-line)",
                     boxShadow: "inset 2px 2px 0 0 var(--snes-line), inset -2px -2px 0 0 var(--snes-void)",
                     borderRadius: 0,
-                    opacity: 0.85,
                   }}
                 >
+                  {/* The lock icon carries "locked"; the words stay readable (ink-dim). */}
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
                     <span style={{ lineHeight: 1, opacity: 0.5, color: "var(--snes-ink-mute)", display: "flex" }}><PixelIcon name={MODE_ICON[config.id] ?? "guitar"} size={18} /></span>
-                    <h3 className="snes-pixel" style={{ fontSize: "11px", color: "var(--snes-ink-mute)", margin: 0, letterSpacing: 0, flex: 1 }}>{config.name}</h3>
-                    <PixelIcon name="lock" size={14} color="var(--snes-ink-mute)" />
+                    <h3 className="snes-pixel" style={{ fontSize: "11px", color: "var(--snes-ink-dim)", margin: 0, letterSpacing: 0, flex: 1 }}>{config.name}</h3>
+                    <PixelIcon name="lock" size={14} color="var(--snes-ink-dim)" />
                   </div>
-                  <p style={{ fontSize: "12px", color: "var(--snes-ink-mute)", margin: "0 0 8px", lineHeight: 1.4, fontStyle: "italic" }}>{config.description}</p>
-                  <div className="snes-pixel" style={{ fontSize: "11px", letterSpacing: 0, color: "var(--snes-gold)", backgroundColor: "var(--snes-bg-2)", border: "2px solid var(--snes-edge-lt)", padding: "7px 8px", display: "flex", alignItems: "center", gap: "6px", lineHeight: 1.5 }}>
+                  <p style={{ fontSize: "12px", color: "var(--snes-ink-dim)", margin: "0 0 8px", lineHeight: 1.4, fontStyle: "italic" }}>{config.description}</p>
+                  <div className="snes-pixel" style={{ fontSize: "11px", letterSpacing: 0, color: "var(--snes-ink-dim)", backgroundColor: "var(--snes-bg-2)", border: "2px solid var(--snes-line)", padding: "7px 8px", display: "flex", alignItems: "center", gap: "6px", lineHeight: 1.5 }}>
                     <PixelIcon name="lock" size={12} color="var(--snes-gold)" style={{ flexShrink: 0 }} />
                     Win {reqName} to unlock this mode
                   </div>
@@ -152,43 +151,69 @@ export const RunModeSelector: React.FC<RunModeSelectorProps> = ({ onSelect, onCl
             const stake = STAKE_TIERS[tier];
             const effTurns = Math.max(5, Math.round(config.maxTurns * stake.turnMult));
             const harder = stakeChips(tier);
+            const isSelected = selectedModeId === config.id;
             return (
               <div
                 key={config.id}
                 className="snes-panel"
                 style={{
                   textAlign: "left",
-                  padding: "12px",
-                  border: `2px solid ${accent}`,
-                  boxShadow: `inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void), 0 0 0 1px ${accent}`,
+                  padding: "10px 12px 12px",
+                  // Selection = accent frame + the filled SELECTED chip; an
+                  // unselected card keeps its accent on the icon only.
+                  border: `2px solid ${isSelected ? accent : "var(--snes-line)"}`,
+                  boxShadow: isSelected
+                    ? `inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void), 0 0 0 1px ${accent}`
+                    : "inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void)",
                   borderRadius: 0,
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px", minHeight: "26px" }}>
                   <span style={{ lineHeight: 1, color: accent, display: "flex" }}><PixelIcon name={MODE_ICON[config.id] ?? "guitar"} size={18} /></span>
                   <h3 className="snes-pixel" style={{ fontSize: "11px", color: "var(--snes-ink)", margin: 0, letterSpacing: 0 }}>{config.name}</h3>
-                  <button
-                    type="button"
-                    className="snes-btn snes-btn--ghost"
-                    aria-pressed={selectedModeId === config.id}
-                    onClick={() => { setSelectedModeId(config.id); haptics.light(); }}
-                    style={{ marginLeft: "auto", padding: "6px 10px", minHeight: "44px", fontSize: "11px" }}
-                  >
-                    {selectedModeId === config.id ? "Selected" : "Choose"}
-                  </button>
+                  {isSelected ? (
+                    <span
+                      className="snes-pixel"
+                      style={{
+                        marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: "5px",
+                        fontSize: "11px", letterSpacing: 0, textTransform: "uppercase", lineHeight: 1,
+                        padding: "5px 8px", background: accent, color: "var(--skin-on-accent, #f7efe0)",
+                        border: `2px solid ${accent}`,
+                      }}
+                    >
+                      <PixelIcon name="check" size={11} /> Selected
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="snes-btn snes-btn--ghost"
+                      aria-pressed={false}
+                      onClick={() => { setSelectedModeId(config.id); haptics.light(); }}
+                      style={{ marginLeft: "auto", padding: "6px 10px", minHeight: "44px", fontSize: "11px" }}
+                    >
+                      Choose
+                    </button>
+                  )}
                 </div>
+
+                {/* Landscape two-up: what the mode IS (left) beside what you're
+                    staking on it (right), so the stake row is on screen at open —
+                    including the after-win default of the newly unlocked stake. */}
+                <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "12px" }}>
+                <div style={{ minWidth: 0 }}>
                 <p style={{ fontSize: "12px", color: "var(--snes-ink-dim)", margin: "0 0 8px", lineHeight: 1.4, fontStyle: "italic" }}>{config.description}</p>
 
-                {/* Key stats (turns reflect the chosen stake) */}
+                {/* Key stats (turns reflect the chosen stake). Hue on the icon/arrow +
+                    border only; the numbers stay ink so they read on paper. */}
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: perks.length ? "6px" : "8px" }}>
-                  <span className="snes-chip" style={{ fontSize: "10px", color: "var(--snes-green)" }}>
-                    <DollarSign size={11} />{config.startingMoney}
+                  <span className="snes-chip" style={{ fontSize: "11px", color: "var(--snes-ink)" }}>
+                    <PixelIcon name="money" size={11} color="var(--snes-green)" />{config.startingMoney}
                   </span>
-                  <span className="snes-chip" style={{ fontSize: "10px", color: "var(--snes-ink-dim)" }}>
-                    <Clock size={11} />{effTurns} turns
+                  <span className="snes-chip" style={{ fontSize: "11px", color: "var(--snes-ink-dim)" }}>
+                    <PixelIcon name="calendar" size={11} />{effTurns} turns
                   </span>
-                  <span className="snes-chip" style={{ fontSize: "10px", color: accent, borderColor: accent }}>
-                    <Users size={11} />{slots} slots
+                  <span className="snes-chip" style={{ fontSize: "11px", color: "var(--snes-ink)", borderColor: accent }}>
+                    <PixelIcon name="fans" size={11} color={accent} />{slots} slots
                   </span>
                 </div>
 
@@ -196,25 +221,26 @@ export const RunModeSelector: React.FC<RunModeSelectorProps> = ({ onSelect, onCl
                 {perks.length > 0 && (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "8px" }}>
                     {perks.map((p, i) => (
-                      <span key={i} className="snes-chip" style={{ fontSize: "10px", color: p.good ? "var(--snes-green)" : "var(--snes-red)", borderColor: p.good ? "var(--snes-green)" : "var(--snes-red)" }}>
-                        {p.good ? "▲" : "▼"} {p.label}
+                      <span key={i} className="snes-chip" style={{ fontSize: "11px", color: "var(--snes-ink)", borderColor: p.good ? "var(--snes-green)" : "var(--snes-red)" }}>
+                        <span style={{ color: p.good ? "var(--snes-green)" : "var(--snes-red)" }}>{p.good ? "▲" : "▼"}</span> {p.label}
                       </span>
                     ))}
                   </div>
                 )}
 
                 {/* Win conditions */}
-                <div style={{ display: "flex", alignItems: "start", gap: "6px", fontSize: "11px", color: "var(--snes-ink-dim)", marginBottom: "10px" }}>
+                <div style={{ display: "flex", alignItems: "start", gap: "6px", fontSize: "11px", color: "var(--snes-ink-dim)" }}>
                   <PixelIcon name="trophy" size={12} color="var(--snes-gold)" style={{ flexShrink: 0, marginTop: "1px" }} />
                   <span style={{ lineHeight: 1.4 }}>{config.winConditions.map((w) => w.description).join(" + ")}</span>
                 </div>
+                </div>
 
                 {/* Stake selector */}
-                <div style={{ borderTop: "2px solid var(--snes-line)", paddingTop: "10px" }}>
-                  <div className="snes-pixel" style={{ fontSize: "9px", color: "var(--snes-purple)", letterSpacing: 0, marginBottom: "6px", display: "flex", alignItems: "center", gap: "5px" }}>
+                <div style={{ minWidth: 0, borderLeft: "2px solid var(--snes-line)", paddingLeft: "12px" }}>
+                  <div className="snes-pixel" style={{ fontSize: "11px", color: "var(--snes-purple)", letterSpacing: 0, marginBottom: "6px", display: "flex", alignItems: "center", gap: "5px" }}>
                     <PixelIcon name="fire" size={11} color="var(--snes-purple)" /> STAKE
                   </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "6px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "6px", marginBottom: "6px" }}>
                     {STAKE_TIERS.map((s) => {
                       const unlocked = stakesManager.isUnlocked(config.id, s.tier);
                       const selected = s.tier === tier;
@@ -225,19 +251,25 @@ export const RunModeSelector: React.FC<RunModeSelectorProps> = ({ onSelect, onCl
                           onClick={() => { setTiers((t) => ({ ...t, [config.id]: s.tier })); setSelectedModeId(config.id); haptics.light(); }}
                           title={unlocked ? s.blurb : `${s.name} — locked. Win the previous stake on this mode to unlock it.`}
                           aria-label={unlocked ? s.name : `${s.name}, locked. Win the previous stake to unlock.`}
+                          aria-pressed={unlocked ? selected : undefined}
                           className="snes-pixel"
                           style={{
                             fontSize: "11px",
                             letterSpacing: 0,
-                            padding: "6px 10px",
+                            padding: "4px 8px",
                             minHeight: "44px",
+                            minWidth: 0,
                             cursor: unlocked ? "pointer" : "not-allowed",
-                            color: selected ? "#f7efe0" : unlocked ? "var(--snes-purple)" : "#4b4470",
+                            color: selected ? "var(--skin-on-accent, #f7efe0)" : unlocked ? "var(--snes-purple)" : "var(--snes-ink-mute)",
                             backgroundColor: selected ? "var(--snes-purple)" : "var(--snes-bg-2)",
-                            border: `2px solid ${selected ? "var(--snes-purple)" : unlocked ? "var(--snes-edge-lt)" : "var(--snes-line)"}`,
+                            border: selected
+                              ? "2px solid var(--snes-purple)"
+                              : unlocked ? "2px solid var(--snes-ink-dim)" : "2px dashed var(--snes-line)",
                             display: "flex",
                             alignItems: "center",
-                            gap: "3px",
+                            justifyContent: "center",
+                            gap: "4px",
+                            lineHeight: 1.2,
                           }}
                         >
                           {!unlocked && <PixelIcon name="lock" size={10} />}
@@ -246,16 +278,17 @@ export const RunModeSelector: React.FC<RunModeSelectorProps> = ({ onSelect, onCl
                       );
                     })}
                   </div>
-                  <p style={{ fontSize: "11px", color: "var(--snes-ink-mute)", margin: "0 0 8px", lineHeight: 1.4 }}>{stake.blurb}</p>
+                  <p style={{ fontSize: "11px", color: "var(--snes-ink-dim)", margin: harder.length ? "0 0 6px" : 0, lineHeight: 1.4 }}>{stake.blurb}</p>
                   {harder.length > 0 && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "5px", marginBottom: "8px" }}>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "5px" }}>
                       {harder.map((h, i) => (
-                        <span key={i} className="snes-chip" style={{ fontSize: "10px", color: "var(--snes-red)", borderColor: "var(--snes-red)" }}>
-                          ▼ {h}
+                        <span key={i} className="snes-chip" style={{ fontSize: "11px", color: "var(--snes-ink)", borderColor: "var(--snes-red)" }}>
+                          <span style={{ color: "var(--snes-red)" }}>▼</span> {h}
                         </span>
                       ))}
                     </div>
                   )}
+                </div>
                 </div>
               </div>
             );

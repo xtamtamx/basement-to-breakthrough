@@ -12,6 +12,24 @@ interface PixelButtonProps extends Omit<HTMLMotionProps<"button">, 'children'> {
   children: React.ReactNode;
 }
 
+// Face fill per variant. The pixel frame is drawn from it as box-shadow rings on
+// the button itself (below), so the face always shows the true token.
+const FILL = {
+  primary: 'var(--snes-magenta)',
+  secondary: 'var(--snes-bg-3)',
+  success: 'var(--snes-green)',
+  danger: 'var(--snes-red)',
+} as const;
+
+// 2px darker-fill ring + 2px black ring outside the bevel. These used to be two
+// z-index:-1 divs, but `.menu-buttons > *` transforms make each button a stacking
+// context, so the brightness(0.7) div painted OVER the face (every CTA 30% dark).
+const frameRings = (fill: string) =>
+  `0 0 0 2px color-mix(in srgb, ${fill} 70%, #000), 0 0 0 4px #000`;
+const BEVEL = 'inset -2px -2px 0px 0px rgba(0,0,0,0.45), inset 2px 2px 0px 0px rgba(255,255,255,0.4)';
+const BEVEL_PRESSED = 'inset 2px 2px 0px 0px rgba(0,0,0,0.5), inset -2px -2px 0px 0px rgba(255,255,255,0.3)';
+const ON_ACCENT = 'var(--skin-on-accent, #f7efe0)';
+
 const styles = {
   button: {
     position: 'relative' as const,
@@ -27,46 +45,53 @@ const styles = {
     transition: 'none',
     imageRendering: 'pixelated' as const,
     lineHeight: 1.5,
-    boxShadow: 'inset -2px -2px 0px 0px rgba(0,0,0,0.45), inset 2px 2px 0px 0px rgba(255,255,255,0.4)',
   },
   sizes: {
     sm: {
       padding: '9px 12px',
-      fontSize: '8px',
+      fontSize: '11px',
       minHeight: '44px',
     },
     md: {
       padding: '11px 16px',
-      fontSize: '9px',
+      fontSize: '11px',
       minHeight: '44px',
     },
     lg: {
       padding: '15px 22px',
-      fontSize: '11px',
+      fontSize: '13px',
       minHeight: '50px',
     },
   },
   variants: {
     primary: {
-      background: 'var(--snes-magenta)',
-      color: '#f7efe0',
+      background: FILL.primary,
+      color: ON_ACCENT,
+      boxShadow: `${BEVEL}, ${frameRings(FILL.primary)}`,
     },
     secondary: {
-      background: 'var(--snes-bg-3)',
+      background: FILL.secondary,
       color: 'var(--snes-ink)',
+      boxShadow: `${BEVEL}, ${frameRings(FILL.secondary)}`,
     },
     success: {
-      background: 'var(--snes-green)',
-      color: '#f7efe0',
+      background: FILL.success,
+      color: ON_ACCENT,
+      boxShadow: `${BEVEL}, ${frameRings(FILL.success)}`,
     },
     danger: {
-      background: 'var(--snes-red)',
-      color: '#f7efe0',
+      background: FILL.danger,
+      color: ON_ACCENT,
+      boxShadow: `${BEVEL}, ${frameRings(FILL.danger)}`,
     },
+    // Tertiary: no face, just a dim outline + label, so it never outshines the
+    // filled CTAs. The title stage is dark in EVERY skin (paper skins' ink-dim
+    // is a dark ink that vanishes there), so both read off the on-accent cream.
     ghost: {
-      background: 'var(--snes-bg)',
-      color: 'var(--snes-ink)',
-      boxShadow: 'inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void), 0 0 0 2px var(--snes-line)',
+      background: 'transparent',
+      color: ON_ACCENT,
+      // Inset ring, not a border, so it stays the same height as the filled keys.
+      boxShadow: `inset 0 0 0 2px color-mix(in srgb, ${ON_ACCENT} 55%, transparent)`,
     },
   },
   disabled: {
@@ -138,8 +163,9 @@ export const PixelButton: React.FC<PixelButtonProps> = ({
                     variant === 'ghost' ? { background: 'var(--snes-bg-3)', color: 'var(--snes-cyan)' } :
                     {};
 
+  // Pressed bevel — keeps the frame rings, or the frame vanished on every press.
   const activeStyle = variant !== 'ghost' ? {
-    boxShadow: 'inset 2px 2px 0px 0px rgba(0,0,0,0.5), inset -2px -2px 0px 0px rgba(255,255,255,0.3)',
+    boxShadow: `${BEVEL_PRESSED}, ${frameRings(FILL[variant])}`,
   } : {};
 
   return (
@@ -170,29 +196,6 @@ export const PixelButton: React.FC<PixelButtonProps> = ({
       {icon && iconPosition === 'right' && !loading && (
         <span style={styles.icon}>{icon}</span>
       )}
-
-      {/* Pixel border effect */}
-      <div style={{
-        position: 'absolute',
-        top: '-2px',
-        left: '-2px',
-        right: '-2px',
-        bottom: '-2px',
-        background: 'inherit',
-        zIndex: -1,
-        filter: 'brightness(0.7)',
-        display: variant === 'ghost' ? 'none' : 'block',
-      }} />
-      <div style={{
-        position: 'absolute',
-        top: '-4px',
-        left: '-4px',
-        right: '-4px',
-        bottom: '-4px',
-        background: '#000',
-        zIndex: -2,
-        display: variant === 'ghost' ? 'none' : 'block',
-      }} />
     </motion.button>
   );
 };

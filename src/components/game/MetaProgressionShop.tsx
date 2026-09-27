@@ -11,8 +11,8 @@ import React, { useState } from 'react';
 import { metaProgressionManager } from '@game/mechanics/MetaProgressionManager';
 import { haptics } from '@utils/mobile';
 import { soundManager } from '@/game/audio/SoundManager';
-import { Star } from 'lucide-react';
 import { SnesModal } from '@components/ui/SnesModal';
+import { PixelIcon } from '@components/ui/PixelIcon';
 
 interface MetaProgressionShopProps {
   onClose: () => void;
@@ -42,17 +42,24 @@ export const MetaProgressionShop: React.FC<MetaProgressionShopProps> = ({
 
   const fameChip = (
     <span className="snes-chip">
-      <Star size={12} color="var(--snes-gold)" fill="var(--snes-gold)" />
+      <PixelIcon name="fame" size={12} color="var(--snes-gold)" />
       {fame.toLocaleString()}
     </span>
   );
+
+  // At a balance below every buyable level, say how points are EARNED (every
+  // buy key is disabled then, and nothing else on the sheet explains it).
+  const openCosts = progression.upgrades
+    .filter((u) => u.currentLevel < u.maxLevel)
+    .map((u) => nextCost(u.cost.fame || 0, u.currentLevel));
+  const cantAffordAny = openCosts.length > 0 && fame < Math.min(...openCosts);
 
   return (
     <SnesModal
       onClose={onClose}
       title="Scene Points"
       ariaLabel="Scene Points shop"
-      maxWidth={560}
+      maxWidth={720}
       headerRight={fameChip}
     >
       <p
@@ -60,14 +67,19 @@ export const MetaProgressionShop: React.FC<MetaProgressionShopProps> = ({
         style={{
           fontSize: '11px',
           color: 'var(--snes-ink-dim)',
-          margin: '0 0 12px',
+          margin: cantAffordAny ? '0 0 2px' : '0 0 10px',
         }}
       >
         Spend Scene Points — every run starts stronger.
       </p>
+      {cantAffordAny && (
+        <p style={{ fontSize: '11px', color: 'var(--snes-ink-dim)', margin: '0 0 10px' }}>
+          Earn Scene Points by finishing runs and clearing Challenges.
+        </p>
+      )}
 
-      {/* Upgrade list */}
-      <div>
+      {/* Upgrade grid — two compact cards per row on the wide-short sheet */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '8px' }}>
         {progression.upgrades.map((upgrade) => {
           const maxed = upgrade.currentLevel >= upgrade.maxLevel;
           const cost = nextCost(upgrade.cost.fame || 0, upgrade.currentLevel);
@@ -81,9 +93,9 @@ export const MetaProgressionShop: React.FC<MetaProgressionShopProps> = ({
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '12px',
-                padding: '12px',
-                marginBottom: '8px',
+                gap: '10px',
+                padding: '8px 10px',
+                minWidth: 0,
               }}
             >
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -92,6 +104,7 @@ export const MetaProgressionShop: React.FC<MetaProgressionShopProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
+                    flexWrap: 'wrap',
                     marginBottom: '2px',
                   }}
                 >
@@ -106,10 +119,10 @@ export const MetaProgressionShop: React.FC<MetaProgressionShopProps> = ({
                     max={upgrade.maxLevel}
                   />
                 </div>
-                <div style={{ fontSize: '12px', color: 'var(--snes-ink-dim)' }}>
+                <div style={{ fontSize: '12px', lineHeight: 1.35, color: 'var(--snes-ink-dim)' }}>
                   {upgrade.description}
                 </div>
-                <div style={{ fontSize: '11px', color: 'var(--snes-ink-mute)', marginTop: '2px' }}>
+                <div style={{ fontSize: '11px', lineHeight: 1.35, color: 'var(--snes-ink-dim)', marginTop: '2px' }}>
                   {upgrade.effects[0]?.description}
                 </div>
               </div>
@@ -119,8 +132,9 @@ export const MetaProgressionShop: React.FC<MetaProgressionShopProps> = ({
                 className={`snes-btn${canBuy ? ' snes-btn--gold' : ''}`}
                 style={{
                   flexShrink: 0,
-                  minWidth: '92px',
+                  minWidth: '80px',
                   minHeight: '44px',
+                  padding: '8px 10px',
                 }}
               >
                 {maxed ? (
@@ -133,7 +147,7 @@ export const MetaProgressionShop: React.FC<MetaProgressionShopProps> = ({
                       gap: '4px',
                     }}
                   >
-                    <Star size={12} fill="currentColor" />
+                    <PixelIcon name="fame" size={12} />
                     {cost.toLocaleString()}
                   </span>
                 )}
@@ -146,16 +160,20 @@ export const MetaProgressionShop: React.FC<MetaProgressionShopProps> = ({
   );
 };
 
+// Shape carries the level, not just hue: filled = solid gold, empty = an
+// outlined square (the old gold-vs-mute fill pair was only 1.38:1).
 const LevelPips: React.FC<{ level: number; max: number }> = ({ level, max }) => (
-  <span style={{ display: 'inline-flex', gap: '3px' }}>
+  <span style={{ display: 'inline-flex', gap: '3px' }} aria-label={`Level ${level} of ${max}`}>
     {Array.from({ length: max }).map((_, i) => (
       <span
         key={i}
         style={{
-          width: '7px',
-          height: '7px',
+          width: '8px',
+          height: '8px',
+          boxSizing: 'border-box',
           borderRadius: 0,
-          backgroundColor: i < level ? 'var(--snes-gold)' : 'var(--snes-ink-mute)',
+          border: '1px solid var(--snes-ink)',
+          backgroundColor: i < level ? 'var(--snes-gold)' : 'transparent',
         }}
       />
     ))}

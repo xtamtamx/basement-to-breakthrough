@@ -1,15 +1,14 @@
-import { useState, useEffect } from "react";
+import { Fragment, useState, useEffect } from "react";
 import { MainGameView } from "@components/game/MainGameView";
 import { PixelArtMainMenu } from "@components/game/PixelArtMainMenu";
 import { RunModeSelector } from "@components/game/RunModeSelector";
 import { MetaProgressionShop } from "@components/game/MetaProgressionShop";
 import { useGameStore } from "@stores/gameStore";
-import { GamePhase } from "@game/types";
 import { SettingsModal } from "@components/ui/SettingsModal";
 import { TutorialOverlay } from "@components/tutorial/TutorialOverlay";
 import { tutorialManager } from "@game/tutorial/TutorialManager";
 import { RunConfig } from "@game/mechanics/RunManager";
-import { startNewRun } from "@game/mechanics/runLifecycle";
+import { startNewRun, isResumableRun } from "@game/mechanics/runLifecycle";
 import { haptics } from "@utils/mobile";
 import { audio } from "@utils/audio";
 import { safeStorage } from "@utils/safeStorage";
@@ -95,86 +94,89 @@ function App() {
     return <PerformanceTest />;
   }
 
-  if (showMainMenu) {
-    // Offer Continue only for an IN-PROGRESS run: a finished (GAME_OVER) run
-    // must not be resumable, or Continue drops the player onto a dead board
-    // with no end screen.
-    const hasSavedGame =
-      safeStorage.getItem("diy-indie-empire-storage") !== null &&
-      useGameStore.getState().phase !== GamePhase.MENU &&
-      useGameStore.getState().phase !== GamePhase.GAME_OVER;
-    return (
-      <ColorblindProvider initialMode={savedColorblindMode}>
-        <AppErrorBoundary>
-          <PixelArtMainMenu
-            onStartGame={() => setShowRunModePicker(true)}
-            onContinueGame={
-              hasSavedGame
-                ? async () => {
-                    const store = useGameStore.getState();
-                    // The persisted store already holds the run's bands/venues/
-                    // roster (rehydrated by zustand persist). Only seed defaults
-                    // if nothing was restored — otherwise we'd clobber the
-                    // resumed roster with a fresh one.
-                    if (store.venues.length === 0) {
-                      await store.loadInitialGameData();
-                    }
-                    setShowMainMenu(false);
-                    setGameStarted(true);
-                    haptics.success();
-                  }
-                : undefined
-            }
-            onSettings={() => setShowSettings(true)}
-            onUpgrades={() => setShowUpgrades(true)}
-            hasSavedGame={hasSavedGame}
-          />
-
-          {/* Settings Modal */}
-          <SettingsModal
-            isOpen={showSettings}
-            onClose={() => setShowSettings(false)}
-          />
-
-          {/* Meta-progression fame shop */}
-          {showUpgrades && (
-            <MetaProgressionShop onClose={() => setShowUpgrades(false)} />
-          )}
-
-          {/* Run mode picker — choose a mode, then start (NEW GAME → here → run) */}
-          {showRunModePicker && (
-            <RunModeSelector
-              onSelect={(config, stakeTier) => {
-                setShowRunModePicker(false);
-                handleStartGame(config, stakeTier);
-              }}
-              onClose={() => setShowRunModePicker(false)}
-            />
-          )}
-        </AppErrorBoundary>
-      </ColorblindProvider>
-    );
-  }
+  // Offer Continue only for an IN-PROGRESS run (see isResumableRun): a finished
+  // (GAME_OVER) run must not be resumable, or Continue drops the player onto a
+  // dead board with no end screen.
+  const hasSavedGame = showMainMenu && isResumableRun(
+    useGameStore.getState(),
+    safeStorage.getItem("diy-indie-empire-storage") !== null,
+  );
 
   return (
     <ColorblindProvider initialMode={savedColorblindMode}>
       <AppErrorBoundary>
+       {/* One provider above the menu/game split, so the title's confirms (e.g.
+           Settings > Reset All Progress) get the styled dialog too instead of
+           useConfirm's window.confirm fallback. */}
        <ConfirmProvider>
-        <MainGameView
-          onExitToMenu={() => {
-            setGameStarted(false);
-            setShowMainMenu(true);
-          }}
-        />
+        {showMainMenu ? (
+          <Fragment key="menu">
+            <PixelArtMainMenu
+              onStartGame={() => setShowRunModePicker(true)}
+              onContinueGame={
+                hasSavedGame
+                  ? async () => {
+                      const store = useGameStore.getState();
+                      // The persisted store already holds the run's bands/venues/
+                      // roster (rehydrated by zustand persist). Only seed defaults
+                      // if nothing was restored — otherwise we'd clobber the
+                      // resumed roster with a fresh one.
+                      if (store.venues.length === 0) {
+                        await store.loadInitialGameData();
+                      }
+                      setShowMainMenu(false);
+                      setGameStarted(true);
+                      haptics.success();
+                    }
+                  : undefined
+              }
+              onSettings={() => setShowSettings(true)}
+              onUpgrades={() => setShowUpgrades(true)}
+              hasSavedGame={hasSavedGame}
+            />
 
-        {/* Settings Modal */}
-        <SettingsModal
-          isOpen={showSettings}
-          onClose={() => setShowSettings(false)}
-        />
+            {/* Settings Modal — no Abandon Run unless there is a run to abandon */}
+            <SettingsModal
+              isOpen={showSettings}
+              onClose={() => setShowSettings(false)}
+              hasActiveRun={hasSavedGame}
+            />
 
-        {/* Tutorial */}
-        {gameStarted && <TutorialOverlay />}
+            {/* Meta-progression fame shop */}
+            {showUpgrades && (
+              <MetaProgressionShop onClose={() => setShowUpgrades(false)} />
+            )}
+
+            {/* Run mode picker — choose a mode, then start (NEW GAME → here → run) */}
+            {showRunModePicker && (
+              <RunModeSelector
+                onSelect={(config, stakeTier) => {
+                  setShowRunModePicker(false);
+                  handleStartGame(config, stakeTier);
+                }}
+                onClose={() => setShowRunModePicker(false)}
+              />
+            )}
+          </Fragment>
+        ) : (
+          <Fragment key="game">
+            <MainGameView
+              onExitToMenu={() => {
+                setGameStarted(false);
+                setShowMainMenu(true);
+              }}
+            />
+
+            {/* Settings Modal */}
+            <SettingsModal
+              isOpen={showSettings}
+              onClose={() => setShowSettings(false)}
+            />
+
+            {/* Tutorial */}
+            {gameStarted && <TutorialOverlay />}
+          </Fragment>
+        )}
        </ConfirmProvider>
       </AppErrorBoundary>
     </ColorblindProvider>

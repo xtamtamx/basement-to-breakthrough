@@ -6,6 +6,8 @@ import { showPromotionSystem } from '@game/mechanics/ShowPromotionSystem';
 import { progressionPathSystem } from '@game/mechanics/ProgressionPathSystem';
 import { haptics } from '@utils/mobile';
 import { TOURING_ENABLED } from '@/config/featureFlags';
+import { useEscapeToClose } from '@hooks/useEscapeToClose';
+import { useFocusTrap } from '@hooks/useAccessibility';
 import { SceneIdentityMeter } from './SceneIdentityMeter';
 import { FactionStandingsMeter } from './FactionStandingsMeter';
 
@@ -95,6 +97,19 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   // the two panels never overlap or steal each other's taps).
   const [openMeter, setOpenMeter] = React.useState<'scene' | 'factions' | null>(null);
 
+  // The More sheet is a modal: Escape closes it, Tab stays inside it, and focus
+  // goes back to the trigger on close (the same contract SnesModal gives).
+  // Capture the trigger BEFORE the focus trap moves focus into the sheet.
+  const closeMore = React.useCallback(() => setShowMoreMenu(false), []);
+  const moreRestoreRef = React.useRef<HTMLElement | null>(null);
+  React.useEffect(() => {
+    if (!showMoreMenu) return;
+    moreRestoreRef.current = document.activeElement as HTMLElement | null;
+    return () => { moreRestoreRef.current?.focus?.(); };
+  }, [showMoreMenu]);
+  const morePanelRef = useFocusTrap(showMoreMenu);
+  useEscapeToClose(closeMore, showMoreMenu);
+
   return (
     <>
       {/* Main Bottom Navigation */}
@@ -150,15 +165,18 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 {view.badge !== undefined && view.badge > 0 && (
                   <span className="mobile-bottom-nav__badge snes-pixel" style={{
                     position: 'absolute',
-                    top: '-4px',
-                    right: '-6px',
+                    // Hung off the icon's top-right corner: at the 16px / 11px floor
+                    // size, -4/-6 covered most of the 18px Shows/Promo glyphs.
+                    top: '-6px',
+                    right: '-14px',
                     backgroundColor: 'var(--snes-magenta)',
-                    color: '#f7efe0',
-                    fontSize: '8px',
+                    color: 'var(--skin-on-accent, #f7efe0)',
+                    fontSize: '11px',
+                    lineHeight: 1,
                     borderRadius: '0',
                     border: '1px solid var(--snes-void)',
-                    minWidth: '14px',
-                    height: '14px',
+                    minWidth: '16px',
+                    height: '16px',
                     padding: '0 3px',
                     display: 'flex',
                     alignItems: 'center',
@@ -238,11 +256,13 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             backgroundColor: 'rgba(8, 6, 18, 0.8)',
             zIndex: 50
           }}
-          onClick={() => setShowMoreMenu(false)}
+          onClick={closeMore}
         >
           <div
+            ref={morePanelRef}
             className="mobile-bottom-nav__more-panel"
             role="dialog"
+            aria-modal="true"
             aria-label="More"
             style={{
               position: 'fixed',
@@ -260,8 +280,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Pinned header: names the sheet + gives an explicit way out (the
-                More trigger sits under the scrim, so scrim-tap was the only exit). */}
+            {/* Pinned header: names the sheet after its trigger + gives an explicit
+                way out (the More trigger sits under the scrim). */}
             <div style={{
               position: 'sticky',
               top: 0,
@@ -269,67 +289,59 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              padding: '4px 8px 0 16px',
+              padding: '0 8px 0 16px',
               backgroundColor: 'var(--snes-bg)'
             }}>
-              <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink)' }}>SCENE</span>
+              <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink)' }}>More</span>
               <button
                 type="button"
                 className="snes-close"
                 aria-label="Close"
-                onClick={() => setShowMoreMenu(false)}
+                onClick={closeMore}
               >
                 <X size={18} />
               </button>
             </div>
-            {/* Scene meters — moved off the city map. These are info panels, not
-                nav: tapping one expands it in place (mutually exclusive) without
-                closing the menu. Side by side to suit the wide-short screen. */}
-            <div style={{ display: 'flex', gap: '12px', padding: '8px 16px 0', alignItems: 'flex-start' }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
+            {/* One row of equal columns on the wide-short screen: the two scene
+                meters (info panels — tapping one expands it in place, mutually
+                exclusive, without closing the sheet) beside the secondary views
+                (nav — tapping one goes there). */}
+            <div style={{ display: 'flex', gap: '10px', padding: '0 12px 10px', alignItems: 'stretch' }}>
+              <div style={{ flex: '1 1 0', minWidth: 0 }}>
                 <SceneIdentityMeter
                   inline
                   open={openMeter === 'scene'}
                   onToggle={() => setOpenMeter((m) => (m === 'scene' ? null : 'scene'))}
                 />
               </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ flex: '1 1 0', minWidth: 0 }}>
                 <FactionStandingsMeter
                   inline
                   open={openMeter === 'factions'}
                   onToggle={() => setOpenMeter((m) => (m === 'factions' ? null : 'factions'))}
                 />
               </div>
-            </div>
-            {/* Flex, not a fixed 3-col grid: the demo often has just 1-2 secondary
-                views, so tiles center at a sane capped width instead of leaving
-                empty grid slots (3 tiles still fill the row on the touring build). */}
-            <div style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              justifyContent: 'center',
-              gap: '16px',
-              padding: '16px'
-            }}>
               {secondaryViews.map(view => (
+                // Wrapped like the meters so every column gets the same flex share
+                // (a bare padded button's padding would add to its share).
+                <div key={view.id} style={{ flex: '1 1 0', minWidth: 0, display: 'flex' }}>
                 <button
-                  key={view.id}
                   onClick={() => {
                     handleViewChange(view.id);
                     setShowMoreMenu(false);
                   }}
                   style={{
-                    flex: '1 1 0',
-                    minWidth: '120px',
-                    maxWidth: '240px',
+                    flex: 1,
+                    minWidth: 0,
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
+                    justifyContent: 'center',
                     gap: '8px',
-                    padding: '14px 12px',
+                    padding: '10px 12px',
                     borderRadius: '0',
                     backgroundColor: currentView === view.id ? 'var(--snes-magenta)' : 'var(--snes-bg-3)',
-                    color: currentView === view.id ? '#f7efe0' : 'var(--snes-ink-dim)',
+                    color: currentView === view.id ? 'var(--skin-on-accent, #f7efe0)' : 'var(--snes-ink-dim)',
                     border: '2px solid var(--snes-void)',
                     boxShadow: 'inset 2px 2px 0 0 rgba(255,255,255,0.12), inset -2px -2px 0 0 rgba(0,0,0,0.4)',
                     cursor: 'pointer',
@@ -345,8 +357,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                         top: '-6px',
                         right: '-8px',
                         backgroundColor: 'var(--snes-gold)',
-                        color: '#1e1509',
-                        fontSize: '8px',
+                        color: 'var(--skin-on-gold, #f7efe0)',
+                        fontSize: '11px',
+                        lineHeight: 1,
                         borderRadius: '0',
                         border: '1px solid var(--snes-void)',
                         minWidth: '16px',
@@ -365,6 +378,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                     letterSpacing: '0'
                   }}>{view.label}</span>
                 </button>
+                </div>
               ))}
             </div>
           </div>
