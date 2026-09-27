@@ -80,15 +80,22 @@ Punk attitude lives in the writing, not in grimdark visuals.
 - `src/utils/mobile.ts` - Mobile platform utilities
 - `capacitor.config.ts` - Native app configuration
 
-## Current State (2026-09-05)
-- **Build is GREEN:** `npx tsc -b` 0 errors, `npx eslint .` 0 problems, 425/425
-  tests, `npm run build` clean. `main` (`5c32f14`) is pushed.
+## Current State (2026-09-27)
+- **Later on 2026-09-27:** a map-wayfinding/menus UI pass is committed on branch
+  `feat/map-wayfinding-menus` (six commits on top of `4ad9167`, not pushed; gates green at 466 tests).
+  The iOS 27 SDK needs the UIScene lifecycle or the app dies at launch — see
+  `DEVICE.md` §2b. The "uncommitted handoff edits only" note below predates that pass.
+- **Local gates are GREEN:** `npx tsc -b` 0 errors, `npx eslint .` 0 problems,
+  428/428 tests, `npm run build` clean at `4ad9167`. Only this file and
+  `CURRENT_STATUS.md` have uncommitted handoff edits; `main` is one commit ahead
+  of `origin/main`, so push approval and CI are pending.
 - Live render path: `main.tsx` → `App.tsx` → `MainGameView`. `TurnResolutionEngine`
   IS the authoritative engine (Phase A finished June 2026; `TASKS.md`/`progress.md`
   are its historical record).
-- **The single-city demo backlog is clear** as of 2026-08-01. The last arc landed the
-  guarantee-vs-door choice, room-quoted fees, priced promotion, faction reckonings and a
-  composed score. **Read `CURRENT_STATUS.md` first** — it is the session handoff: what
-  shipped, what is verified live vs. not, one loose branch, and the rules that bit.
+- **The single-city demo backlog is clear** as of 2026-08-01. The prior arc landed
+  guarantee-vs-door, room-quoted fees, priced promotion, faction reckonings, and
+  a composed score. A 2026-09-26 phone-frame UI/music pass is installed and launched
+  on the iPhone, but has no supplied device listening notes or phone UI playtest.
+  **Read `CURRENT_STATUS.md` first** for the current verification and delivery boundary.
 - Older docs in `docs/` (TOWN_*, DEVELOPMENT_PLAN phases) partially describe
   systems removed in the June 2026 cleanup — treat them as historical.

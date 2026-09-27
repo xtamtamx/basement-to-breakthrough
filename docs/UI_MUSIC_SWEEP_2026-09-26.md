@@ -37,6 +37,11 @@ Code/arrangement review, **not an ear verdict**:
 
 ## Device listening pass
 
+> **Superseded 2026-09-27** by the corrected, timestamped checklist in
+> `docs/UI_MAP_PASS_2026-09-27.md`. Also: the `4ad9167` build installed on
+> 2026-09-26 never actually ran on the phone — it crashed at launch (iOS 27 SDK
+> UIScene requirement, see `DEVICE.md` §2b), so no listening pass was possible on it.
+
 1. On the splash, check for silence before tapping. Tap once: the title should begin at its opening, without a brief city-theme blip.
 2. Stay on title past 42 s and 84 s. Note any click, gap, doubled transient, or loss of the beat at the wrap.
 3. Start a run and listen for the title-to-city handoff. Play City for several minutes; note whether the four-bar motif feels repetitive or too busy under decisions.

@@ -59,6 +59,68 @@ landscape only (both iPhone and iPad):
 (You can also toggle these in Xcode under the target's *General → Deployment
 Info → Device Orientation*, leaving only Landscape Left / Landscape Right.)
 
+## 2b. iOS — adopt the UIScene lifecycle (required with the iOS 27 SDK)
+
+Built with Xcode 27 / the iOS 27 SDK, an app that has not adopted the UIScene
+lifecycle **dies at launch** on iOS 27: `EXC_BREAKPOINT (SIGTRAP)` in
+`_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`. The Capacitor 7
+template is AppDelegate-only, so a freshly generated `ios/` crashes on the phone
+even though the build, install and `devicectl` "Launched" all report success.
+(Found 2026-09-27: every launch since at least the 2026-09-26 install had crashed
+this way; the crash reports are in the device's `systemCrashLogs` as `App-*.ips`.)
+
+1. In `ios/App/App/Info.plist`, **replace** the `UIMainStoryboardFile` key with a
+   scene manifest that loads the same storyboard:
+
+```xml
+<key>UIApplicationSceneManifest</key>
+<dict>
+  <key>UIApplicationSupportsMultipleScenes</key>
+  <false/>
+  <key>UISceneConfigurations</key>
+  <dict>
+    <key>UIWindowSceneSessionRoleApplication</key>
+    <array>
+      <dict>
+        <key>UISceneConfigurationName</key>
+        <string>Default Configuration</string>
+        <key>UISceneDelegateClassName</key>
+        <string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+        <key>UISceneStoryboardFile</key>
+        <string>Main</string>
+      </dict>
+    </array>
+  </dict>
+</dict>
+```
+
+2. Append a scene delegate to `ios/App/App/AppDelegate.swift` (same file, so the
+   generated Xcode project needs no new file reference):
+
+```swift
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        for context in URLContexts {
+            _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: context.url, options: [:])
+        }
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: userActivity, restorationHandler: { _ in })
+    }
+}
+```
+
+**Verify on the device, not just the install:** launch with
+`xcrun devicectl device process launch --console --device <id> com.settlingup.app`
+and look for `⚡️ WebView loaded`, then confirm the process is still listed by
+`xcrun devicectl device info processes --device <id>` a few seconds later and
+that no new `App-*.ips` appears in `xcrun devicectl device info files --device <id>
+--domain-type systemCrashLogs`. (`--console` forwards signals to the app, so killing
+the console session also ends the app — relaunch without it afterwards.)
+
 ## 3. Android — lock to landscape (AndroidManifest.xml)
 
 Edit `android/app/src/main/AndroidManifest.xml` and add
@@ -95,7 +157,9 @@ into both projects, so the runtime lock works on device.
 - [ ] `npm run build` succeeds (produces `dist/`)
 - [ ] `npx cap add ios` / `npx cap add android`
 - [ ] iOS `Info.plist`: `UISupportedInterfaceOrientations` (+ `~ipad`) = landscape only
+- [ ] iOS: UIScene manifest in `Info.plist` + `SceneDelegate` in `AppDelegate.swift` (§2b) — iOS 27 SDK builds crash at launch without it
 - [ ] Android `AndroidManifest.xml`: main activity `android:screenOrientation="sensorLandscape"`
 - [ ] `npx cap sync`
 - [ ] `npx cap open ios` / `npx cap open android`, then run on device
-- [ ] Confirm app launches in landscape and cannot rotate to portrait
+- [ ] Confirm app launches in landscape and cannot rotate to portrait — and that the
+      process is still alive a few seconds later (§2b)
