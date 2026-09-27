@@ -21,7 +21,6 @@ import { audio } from '@utils/simpleAudio';
 import { haptics } from '@utils/mobile';
 import { mapFx } from '@components/effects/mapFxBus';
 import { PixelIcon } from '@components/ui/PixelIcon';
-import { Users, DollarSign, Star } from 'lucide-react';
 
 interface TurnResultsModalProps {
   isOpen: boolean;
@@ -65,7 +64,7 @@ interface TurnResultsModalProps {
 /** Animated count-up for the payoff numbers — tweens 0→value (ease-out) on mount.
  *  Mounts/unmounts with the modal, so its hooks are always rules-of-hooks safe.
  *  Honors prefers-reduced-motion by snapping straight to the value. */
-const CountUp: React.FC<{ value: number; plus?: boolean; duration?: number }> = ({ value, plus, duration = 550 }) => {
+const CountUp: React.FC<{ value: number; plus?: boolean; prefix?: string; duration?: number }> = ({ value, plus, prefix = '', duration = 550 }) => {
   const [v, setV] = useState(0);
   useEffect(() => {
     const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -82,7 +81,9 @@ const CountUp: React.FC<{ value: number; plus?: boolean; duration?: number }> = 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [value, duration]);
-  return <>{plus && value >= 0 ? '+' : ''}{v}</>;
+  // Sign goes before the prefix ('-$26', not '$-26'), matching the breakdown rows.
+  const sign = v < 0 ? '-' : plus && value >= 0 ? '+' : '';
+  return <>{sign}{prefix}{Math.abs(v)}</>;
 };
 
 // Staged reveal (Balatro-style build): shows pop first, then the fan/rep tallies,
@@ -138,10 +139,14 @@ export const TurnResultsModal: React.FC<TurnResultsModalProps> = ({
     const show =
       scheduledShows.find((s) => s.id === showId) ??
       showHistory.find((s) => s.id === showId);
-    const band = show ? allBands.find((b) => b.id === show.bandId) : undefined;
+    // Multi-band bills name the headliner and count the rest ("X + 2 more"),
+    // so the row matches what was actually booked.
+    const lineup = show?.lineup?.length ? show.lineup : show ? [show.bandId] : [];
+    const band = lineup.length ? allBands.find((b) => b.id === lineup[0]) : undefined;
     const venue = show ? venues.find((v) => v.id === show.venueId) : undefined;
+    const extra = lineup.length > 1 ? ` + ${lineup.length - 1} more` : '';
     return {
-      bandName: band?.name ?? 'Unknown Band',
+      bandName: `${band?.name ?? 'Unknown Band'}${extra}`,
       venueName: venue?.name ?? 'Unknown Venue',
       capacity: venue?.capacity ?? 0,
     };
@@ -236,7 +241,7 @@ export const TurnResultsModal: React.FC<TurnResultsModalProps> = ({
     <SnesModal
       onClose={closeWithBurst}
       ariaLabel="Turn results"
-      maxWidth={500}
+      maxWidth={720}
       accent={bigNight ? 'var(--snes-gold)' : (dangerWarnings.length > 0 || isEscalation) ? 'var(--snes-red)' : 'var(--snes-magenta)'}
       title={
         <span className={`snes-pixel${bigNight ? ' btb-shake' : ''}`} style={{
@@ -272,8 +277,8 @@ export const TurnResultsModal: React.FC<TurnResultsModalProps> = ({
             {dangerWarnings.length > 0 && (
               <div style={{
                 backgroundColor: 'var(--snes-bg-2)',
-                padding: '10px 12px',
-                marginBottom: '12px',
+                padding: '8px 12px',
+                marginBottom: '10px',
                 border: '2px solid var(--snes-red)',
                 borderLeft: '4px solid var(--snes-red)',
                 display: 'flex',
@@ -282,7 +287,7 @@ export const TurnResultsModal: React.FC<TurnResultsModalProps> = ({
               }}>
                 {dangerWarnings.map((w) => (
                   <div key={w} className="snes-pixel" style={{
-                    fontSize: '10px', color: 'var(--snes-red)', letterSpacing: 0, lineHeight: 1.6,
+                    fontSize: '11px', color: 'var(--snes-red)', letterSpacing: 0, lineHeight: 1.5,
                     display: 'flex', alignItems: 'center', gap: '6px'
                   }}>
                     <PixelIcon name="warning" size={12} style={{ flexShrink: 0 }} /> {w}
@@ -291,19 +296,271 @@ export const TurnResultsModal: React.FC<TurnResultsModalProps> = ({
               </div>
             )}
 
-            {/* Turn Summary Message */}
+            {/* The outcome first, side by side on the wide screen: what played
+                (left) beside what it earned (right). The satirical headline
+                follows below, so the first screen is the result, not the joke. */}
             <div style={{
+              display: 'grid',
+              gridTemplateColumns: showResults.length > 0 ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)',
+              gap: '12px',
+              alignItems: 'start',
+              marginBottom: '12px'
+            }}>
+              {/* Show Results — first beat of the reveal */}
+              {showResults.length > 0 && (
+                <div style={{ minWidth: 0 }}>
+                  {stage >= 1 && (
+                    <div className="btb-pop">
+                      <h3 className="snes-pixel" style={{
+                        fontSize: '11px',
+                        color: 'var(--snes-ink)',
+                        marginTop: 0,
+                        marginBottom: '8px',
+                        letterSpacing: 0,
+                        lineHeight: 1.4
+                      }}>Tonight's Shows</h3>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {showResults.map((result, index) => {
+                          const details = getShowDetails(result.showId);
+                          const showNet = result.revenue - result.financials.costs;
+                          // Names of combos first discovered TONIGHT — their chips go
+                          // gold while already-known combos stay green.
+                          const newComboNames = new Set(
+                            (result.combosDiscovered ?? []).map((id) => COMBO_CATALOG.find((c) => c.id === id)?.name ?? id),
+                          );
+                          return (
+                          <div key={index} className="snes-panel-inset" style={{
+                            padding: '10px',
+                            fontSize: '14px'
+                          }}>
+                            <div style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: '8px',
+                              marginBottom: '6px'
+                            }}>
+                              <span style={{ color: 'var(--snes-ink)', fontWeight: '500', fontSize: '13px' }}>
+                                {details.bandName} @ {details.venueName}
+                              </span>
+                              <span className="snes-pixel" style={{
+                                fontSize: '11px',
+                                letterSpacing: 0,
+                                color: showNet > 0 ? 'var(--snes-green)' : 'var(--snes-red)'
+                              }}>
+                                {/* Sign before the '$' ('-$12', not '$-12'), like the breakdown rows. */}
+                                {showNet > 0 ? '+' : showNet < 0 ? '-' : ''}${Math.abs(showNet)}
+                              </span>
+                            </div>
+                            <div style={{ color: 'var(--snes-ink-mute)', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              <span>{result.attendance}/{details.capacity} attended • +{result.fansGained} fans</span>
+                              {details.capacity > 0 && result.attendance >= details.capacity && (
+                                <span className="snes-pixel btb-pop btb-shake" style={{
+                                  // Per-skin text-on-gold (cream on the paper skins' dark ochre, 4.88:1).
+                                  fontSize: '11px', letterSpacing: 0, color: 'var(--skin-on-gold, #f7efe0)',
+                                  backgroundColor: 'var(--snes-gold)', padding: '2px 5px',
+                                  display: 'inline-flex', alignItems: 'center', gap: '4px'
+                                }}><PixelIcon name="soldout" size={10} /> SOLD OUT</span>
+                              )}
+                              {result.incidentOccurred && (
+                                <span className="snes-pixel btb-pop" style={{
+                                  fontSize: '11px', letterSpacing: 0, color: 'var(--skin-on-accent, #f7efe0)',
+                                  backgroundColor: 'var(--snes-red)', padding: '2px 5px',
+                                  display: 'inline-flex', alignItems: 'center', gap: '4px'
+                                }}><PixelIcon name="warning" size={10} /> INCIDENT</span>
+                              )}
+                            </div>
+                            {result.venueSynergies && result.venueSynergies.length > 0 && (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '8px' }}>
+                                {result.venueSynergies.map((s, i) => {
+                                  const isNew = newComboNames.has(s.name);
+                                  return (
+                                  <span key={i} className="snes-pixel" title={s.description} style={{
+                                    fontSize: '11px', letterSpacing: 0,
+                                    color: isNew ? 'var(--snes-gold)' : 'var(--snes-green)',
+                                    border: `2px solid ${isNew ? 'var(--snes-gold)' : 'var(--snes-green)'}`,
+                                    backgroundColor: 'var(--snes-bg-2)', padding: '3px 5px',
+                                    display: 'inline-flex', alignItems: 'center', gap: '4px'
+                                  }}><PixelIcon name={isNew ? 'sparkle' : 'fire'} size={10} /> {s.name}</span>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            {result.politics && (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '8px' }}>
+                                {(result.politics.factionAttendancePct !== 0 || result.politics.factionRepPct !== 0) && (
+                                  <span className="snes-pixel" style={{
+                                    fontSize: '11px', letterSpacing: 0, color: 'var(--snes-purple)',
+                                    border: '2px solid var(--snes-purple)', backgroundColor: 'var(--snes-bg-2)', padding: '3px 5px',
+                                    display: 'inline-flex', alignItems: 'center', gap: '4px'
+                                  }}><PixelIcon name="faction" size={10} /> Faction{result.politics.factionAttendancePct !== 0 ? ` ${result.politics.factionAttendancePct >= 0 ? '+' : ''}${result.politics.factionAttendancePct}% crowd` : ''}{result.politics.factionRepPct !== 0 ? ` ${result.politics.factionRepPct >= 0 ? '+' : ''}${result.politics.factionRepPct}% rep` : ''}</span>
+                                )}
+                                {result.politics.lineupPct !== 0 && (
+                                  <span className="snes-pixel" style={{
+                                    fontSize: '11px', letterSpacing: 0, color: 'var(--snes-green)',
+                                    border: '2px solid var(--snes-green)', backgroundColor: 'var(--snes-bg-2)', padding: '3px 5px',
+                                    display: 'inline-flex', alignItems: 'center', gap: '4px'
+                                  }}><PixelIcon name="guitar" size={10} /> Bill {result.politics.lineupPct >= 0 ? '+' : ''}{result.politics.lineupPct}% crowd</span>
+                                )}
+                                {result.politics.conflicts.map((c, i) => (
+                                  <span key={i} className="snes-pixel" style={{
+                                    fontSize: '11px', letterSpacing: 0, color: 'var(--snes-red)',
+                                    border: '2px solid var(--snes-red)', backgroundColor: 'var(--snes-bg-2)', padding: '3px 5px',
+                                    display: 'inline-flex', alignItems: 'center', gap: '4px'
+                                  }}><PixelIcon name="energy" size={10} /> {c}</span>
+                                ))}
+                              </div>
+                            )}
+                            {result.combosDiscovered && result.combosDiscovered.length > 0 && (
+                              <div className="btb-pop btb-glow" style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                {result.combosDiscovered.map((id) => (
+                                  // Ink text, gold glyph: gold text on the inset paper is 3.76:1.
+                                  <div key={id} className="snes-pixel" style={{
+                                    fontSize: '11px', letterSpacing: 0, color: 'var(--snes-ink)',
+                                    display: 'flex', alignItems: 'center', gap: '5px', lineHeight: 1.4
+                                  }}><PixelIcon name="sparkle" size={12} style={{ flexShrink: 0, color: 'var(--snes-gold)' }} /> NEW: {comboBlurb(id)}</div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Right column: the tallies, then the money — each beat appends
+                  below the last, so the staged reveal never shoves anything. */}
+              <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {/* Stats Changes */}
+                {stage >= 2 && (
+                <div className="btb-pop" style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: '8px'
+                }}>
+                  <div style={{
+                    backgroundColor: 'var(--snes-bg-2)',
+                    borderRadius: 0,
+                    padding: '6px 10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    border: '2px solid var(--snes-purple)'
+                  }}>
+                    <PixelIcon name="fans" size={16} style={{ flexShrink: 0, color: 'var(--snes-purple)' }} />
+                    <div>
+                      <div className="snes-pixel" style={{ color: 'var(--snes-ink-dim)', fontSize: '11px', letterSpacing: 0, lineHeight: 1.3 }}>Fans</div>
+                      <div className="snes-pixel" style={{ color: 'var(--snes-ink)', fontSize: '13px', letterSpacing: 0, lineHeight: 1.3 }}>
+                        <CountUp value={totalFans} plus />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{
+                    backgroundColor: 'var(--snes-bg-2)',
+                    borderRadius: 0,
+                    padding: '6px 10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    border: '2px solid var(--snes-gold)'
+                  }}>
+                    <PixelIcon name="fame" size={16} style={{ flexShrink: 0, color: 'var(--snes-gold)' }} />
+                    <div>
+                      <div className="snes-pixel" style={{ color: 'var(--snes-ink-dim)', fontSize: '11px', letterSpacing: 0, lineHeight: 1.3 }}>Reputation</div>
+                      <div className="snes-pixel" style={{ color: 'var(--snes-ink)', fontSize: '13px', letterSpacing: 0, lineHeight: 1.3 }}>
+                        <CountUp value={totalRep} plus />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                )}
+
+                {/* Financial Summary — the money tally lands last so the profit
+                    count-up is the reveal's climax, not background noise. */}
+                {stage >= 3 && (
+                <div className="snes-panel-inset btb-pop" style={{
+                  padding: '10px 12px'
+                }}>
+                  <h3 className="snes-pixel" style={{
+                    fontSize: '11px',
+                    color: 'var(--snes-ink)',
+                    marginTop: 0,
+                    marginBottom: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    letterSpacing: 0,
+                    lineHeight: 1.4
+                  }}>
+                    <PixelIcon name="money" size={14} style={{ flexShrink: 0, color: 'var(--snes-green)' }} />
+                    Financial Breakdown
+                  </h3>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ color: 'var(--snes-ink-dim)', fontSize: '13px' }}>Revenue</span>
+                      <span className="snes-pixel" style={{ color: 'var(--snes-green)', fontSize: '11px', letterSpacing: 0 }}>+${totalRevenue}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ color: 'var(--snes-ink-dim)', fontSize: '13px' }}>Costs</span>
+                      <span className="snes-pixel" style={{ color: 'var(--snes-red)', fontSize: '11px', letterSpacing: 0 }}>-${totalCosts}</span>
+                    </div>
+                    {totalUpkeep > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
+                        <span style={{ color: 'var(--snes-ink-mute)', fontSize: '12px' }}>└ Living Costs (rent, ramen, regret)</span>
+                        <span style={{ color: 'var(--snes-red)', fontSize: '12px' }}>-${totalUpkeep}</span>
+                      </div>
+                    )}
+                    {passiveIncome && passiveIncome.money > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
+                        <span style={{ color: 'var(--snes-ink-mute)', fontSize: '12px' }}>
+                          └ Gear & Landmarks (merch, EPs sold)
+                        </span>
+                        <span style={{ color: 'var(--snes-green)', fontSize: '12px' }}>+${passiveIncome.money}</span>
+                      </div>
+                    )}
+                    <div style={{
+                      borderTop: '2px solid var(--snes-line)',
+                      paddingTop: '6px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center'
+                    }}>
+                      <span className="snes-pixel" style={{ color: 'var(--snes-ink)', fontSize: '11px', letterSpacing: 0 }}>Net Profit</span>
+                      <span className="snes-pixel" style={{
+                        color: totalProfit >= 0 ? 'var(--snes-green)' : 'var(--snes-red)',
+                        fontSize: '12px',
+                        letterSpacing: 0
+                      }}>
+                        <CountUp value={totalProfit} plus prefix="$" />
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                )}
+              </div>
+            </div>
+
+            {/* Turn Summary Message — the satirical headline, after the numbers.
+                It waits for the money beat: sitting under a grid that is still
+                filling in, it got shoved down (and off the body) at each reveal. */}
+            {stage >= 3 && (
+            <div className="btb-pop" style={{
               backgroundColor: 'var(--snes-bg-2)',
               borderRadius: 0,
-              padding: '16px',
-              marginBottom: '20px',
+              padding: '10px 14px',
+              marginBottom: '12px',
               border: '2px solid var(--snes-void)',
               borderLeft: '4px solid var(--snes-magenta)'
             }}>
               <p style={{
                 color: 'var(--snes-ink-dim)',
                 fontSize: '13px',
-                lineHeight: '1.6',
+                lineHeight: '1.5',
                 margin: 0,
                 fontStyle: 'italic'
               }}>{getTurnResultMessage()}</p>
@@ -311,238 +568,11 @@ export const TurnResultsModal: React.FC<TurnResultsModalProps> = ({
                 <p style={{
                   color: 'var(--snes-ink-dim)',
                   fontSize: '13px',
-                  lineHeight: '1.6',
-                  margin: '8px 0 0 0',
+                  lineHeight: '1.5',
+                  margin: '6px 0 0 0',
                   fontStyle: 'italic'
                 }}>{getReputationMessage()}</p>
               )}
-            </div>
-
-            {/* Show Results — first beat of the reveal */}
-            {stage >= 1 && showResults.length > 0 && (
-              <div className="btb-pop" style={{ marginBottom: '20px' }}>
-                <h3 className="snes-pixel" style={{
-                  fontSize: '10px',
-                  color: 'var(--snes-ink)',
-                  marginTop: 0,
-                  marginBottom: '12px',
-                  letterSpacing: 0,
-                  lineHeight: 1.4
-                }}>Tonight's Shows</h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {showResults.map((result, index) => {
-                    const details = getShowDetails(result.showId);
-                    // Names of combos first discovered TONIGHT — their chips go
-                    // gold while already-known combos stay green.
-                    const newComboNames = new Set(
-                      (result.combosDiscovered ?? []).map((id) => COMBO_CATALOG.find((c) => c.id === id)?.name ?? id),
-                    );
-                    return (
-                    <div key={index} className="snes-panel-inset" style={{
-                      padding: '12px',
-                      fontSize: '14px'
-                    }}>
-                      <div style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: '8px',
-                        marginBottom: '6px'
-                      }}>
-                        <span style={{ color: 'var(--snes-ink)', fontWeight: '500', fontSize: '13px' }}>
-                          {details.bandName} @ {details.venueName}
-                        </span>
-                        <span className="snes-pixel" style={{
-                          fontSize: '11px',
-                          letterSpacing: 0,
-                          color: result.revenue - result.financials.costs > 0 ? 'var(--snes-green)' : 'var(--snes-red)'
-                        }}>
-                          ${result.revenue - result.financials.costs}
-                        </span>
-                      </div>
-                      <div style={{ color: 'var(--snes-ink-mute)', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                        <span>{result.attendance}/{details.capacity} attended • +{result.fansGained} fans</span>
-                        {details.capacity > 0 && result.attendance >= details.capacity && (
-                          <span className="snes-pixel btb-pop btb-shake" style={{
-                            fontSize: '9px', letterSpacing: 0, color: '#1e1509',
-                            backgroundColor: 'var(--snes-gold)', padding: '2px 5px',
-                            display: 'inline-flex', alignItems: 'center', gap: '4px'
-                          }}><PixelIcon name="soldout" size={10} /> SOLD OUT</span>
-                        )}
-                        {result.incidentOccurred && (
-                          <span className="snes-pixel btb-pop" style={{
-                            fontSize: '9px', letterSpacing: 0, color: '#f7efe0',
-                            backgroundColor: 'var(--snes-red)', padding: '2px 5px',
-                            display: 'inline-flex', alignItems: 'center', gap: '4px'
-                          }}><PixelIcon name="warning" size={10} /> INCIDENT</span>
-                        )}
-                      </div>
-                      {result.venueSynergies && result.venueSynergies.length > 0 && (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '8px' }}>
-                          {result.venueSynergies.map((s, i) => {
-                            const isNew = newComboNames.has(s.name);
-                            return (
-                            <span key={i} className="snes-pixel" title={s.description} style={{
-                              fontSize: '9px', letterSpacing: 0,
-                              color: isNew ? 'var(--snes-gold)' : 'var(--snes-green)',
-                              border: `2px solid ${isNew ? 'var(--snes-gold)' : 'var(--snes-green)'}`,
-                              backgroundColor: 'var(--snes-bg-2)', padding: '3px 5px',
-                              display: 'inline-flex', alignItems: 'center', gap: '4px'
-                            }}><PixelIcon name={isNew ? 'sparkle' : 'fire'} size={10} /> {s.name}</span>
-                            );
-                          })}
-                        </div>
-                      )}
-                      {result.politics && (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '8px' }}>
-                          {(result.politics.factionAttendancePct !== 0 || result.politics.factionRepPct !== 0) && (
-                            <span className="snes-pixel" style={{
-                              fontSize: '9px', letterSpacing: 0, color: 'var(--snes-purple)',
-                              border: '2px solid var(--snes-purple)', backgroundColor: 'var(--snes-bg-2)', padding: '3px 5px',
-                              display: 'inline-flex', alignItems: 'center', gap: '4px'
-                            }}><PixelIcon name="faction" size={10} /> Faction{result.politics.factionAttendancePct !== 0 ? ` ${result.politics.factionAttendancePct >= 0 ? '+' : ''}${result.politics.factionAttendancePct}% crowd` : ''}{result.politics.factionRepPct !== 0 ? ` ${result.politics.factionRepPct >= 0 ? '+' : ''}${result.politics.factionRepPct}% rep` : ''}</span>
-                          )}
-                          {result.politics.lineupPct !== 0 && (
-                            <span className="snes-pixel" style={{
-                              fontSize: '9px', letterSpacing: 0, color: 'var(--snes-green)',
-                              border: '2px solid var(--snes-green)', backgroundColor: 'var(--snes-bg-2)', padding: '3px 5px',
-                              display: 'inline-flex', alignItems: 'center', gap: '4px'
-                            }}><PixelIcon name="guitar" size={10} /> Bill {result.politics.lineupPct >= 0 ? '+' : ''}{result.politics.lineupPct}% crowd</span>
-                          )}
-                          {result.politics.conflicts.map((c, i) => (
-                            <span key={i} className="snes-pixel" style={{
-                              fontSize: '9px', letterSpacing: 0, color: 'var(--snes-red)',
-                              border: '2px solid var(--snes-red)', backgroundColor: 'var(--snes-bg-2)', padding: '3px 5px',
-                              display: 'inline-flex', alignItems: 'center', gap: '4px'
-                            }}><PixelIcon name="energy" size={10} /> {c}</span>
-                          ))}
-                        </div>
-                      )}
-                      {result.combosDiscovered && result.combosDiscovered.length > 0 && (
-                        <div className="btb-pop btb-glow" style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                          {result.combosDiscovered.map((id) => (
-                            <div key={id} className="snes-pixel" style={{
-                              fontSize: '11px', letterSpacing: 0, color: 'var(--snes-gold)',
-                              display: 'flex', alignItems: 'center', gap: '5px', lineHeight: 1.4
-                            }}><PixelIcon name="sparkle" size={12} style={{ flexShrink: 0 }} /> NEW: {comboBlurb(id)}</div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Stats Changes */}
-            {stage >= 2 && (
-            <div className="btb-pop" style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: '12px',
-              marginBottom: '20px'
-            }}>
-              <div style={{
-                backgroundColor: 'var(--snes-bg-2)',
-                borderRadius: 0,
-                padding: '16px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                border: '2px solid var(--snes-purple)'
-              }}>
-                <Users size={20} color="var(--snes-purple)" />
-                <div>
-                  <div className="snes-pixel" style={{ color: 'var(--snes-ink-dim)', fontSize: '11px', letterSpacing: 0, marginBottom: '6px' }}>Fans</div>
-                  <div className="snes-pixel" style={{ color: 'var(--snes-ink)', fontSize: '10px', letterSpacing: 0 }}>
-                    <CountUp value={totalFans} plus />
-                  </div>
-                </div>
-              </div>
-
-              <div style={{
-                backgroundColor: 'var(--snes-bg-2)',
-                borderRadius: 0,
-                padding: '16px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                border: '2px solid var(--snes-gold)'
-              }}>
-                <Star size={20} color="var(--snes-gold)" />
-                <div>
-                  <div className="snes-pixel" style={{ color: 'var(--snes-ink-dim)', fontSize: '11px', letterSpacing: 0, marginBottom: '6px' }}>Reputation</div>
-                  <div className="snes-pixel" style={{ color: 'var(--snes-ink)', fontSize: '10px', letterSpacing: 0 }}>
-                    <CountUp value={totalRep} plus />
-                  </div>
-                </div>
-              </div>
-            </div>
-            )}
-
-            {/* Financial Summary — the money tally lands last so the profit
-                count-up is the reveal's climax, not background noise. */}
-            {stage >= 3 && (
-            <div className="snes-panel-inset btb-pop" style={{
-              padding: '20px',
-              marginBottom: '20px'
-            }}>
-              <h3 className="snes-pixel" style={{
-                fontSize: '10px',
-                color: 'var(--snes-ink)',
-                marginTop: 0,
-                marginBottom: '16px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                letterSpacing: 0,
-                lineHeight: 1.4
-              }}>
-                <DollarSign size={16} color="var(--snes-green)" />
-                Financial Breakdown
-              </h3>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: 'var(--snes-ink-dim)', fontSize: '13px' }}>Revenue</span>
-                  <span className="snes-pixel" style={{ color: 'var(--snes-green)', fontSize: '11px', letterSpacing: 0 }}>+${totalRevenue}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: 'var(--snes-ink-dim)', fontSize: '13px' }}>Costs</span>
-                  <span className="snes-pixel" style={{ color: 'var(--snes-red)', fontSize: '11px', letterSpacing: 0 }}>-${totalCosts}</span>
-                </div>
-                {totalUpkeep > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
-                    <span style={{ color: 'var(--snes-ink-mute)', fontSize: '12px' }}>└ Living Costs (rent, ramen, regret)</span>
-                    <span style={{ color: 'var(--snes-red)', fontSize: '12px' }}>-${totalUpkeep}</span>
-                  </div>
-                )}
-                {passiveIncome && passiveIncome.money > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
-                    <span style={{ color: 'var(--snes-ink-mute)', fontSize: '12px' }}>
-                      └ Gear & Landmarks (merch, EPs sold)
-                    </span>
-                    <span style={{ color: 'var(--snes-green)', fontSize: '12px' }}>+${passiveIncome.money}</span>
-                  </div>
-                )}
-                <div style={{
-                  borderTop: '2px solid var(--snes-line)',
-                  paddingTop: '12px',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center'
-                }}>
-                  <span className="snes-pixel" style={{ color: 'var(--snes-ink)', fontSize: '11px', letterSpacing: 0 }}>Net Profit</span>
-                  <span className="snes-pixel" style={{
-                    color: totalProfit >= 0 ? 'var(--snes-green)' : 'var(--snes-red)',
-                    fontSize: '11px',
-                    letterSpacing: 0
-                  }}>
-                    <CountUp value={totalProfit} plus />
-                  </span>
-                </div>
-              </div>
             </div>
             )}
 
@@ -551,8 +581,8 @@ export const TurnResultsModal: React.FC<TurnResultsModalProps> = ({
             {stage >= REVEAL_DONE && hasCelebration && (
               <div className="btb-pop btb-glow" style={{
                 backgroundColor: 'var(--snes-bg-2)',
-                padding: '12px',
-                marginBottom: '20px',
+                padding: '10px 12px',
+                marginBottom: '12px',
                 border: '2px solid var(--snes-gold)',
                 borderLeft: '4px solid var(--snes-gold)',
                 display: 'flex',
@@ -561,28 +591,28 @@ export const TurnResultsModal: React.FC<TurnResultsModalProps> = ({
               }}>
                 {venueUnlocks.map((v) => (
                   <div key={v} className="snes-pixel" style={{
-                    fontSize: '10px', color: 'var(--snes-gold)', letterSpacing: 0, lineHeight: 1.6,
+                    fontSize: '11px', color: 'var(--snes-ink)', letterSpacing: 0, lineHeight: 1.5,
                     display: 'flex', alignItems: 'center', gap: '6px'
                   }}>
-                    <PixelIcon name="unlock" size={12} style={{ flexShrink: 0 }} /> NEW VENUE OPENED: {v}
+                    <PixelIcon name="unlock" size={12} style={{ flexShrink: 0, color: 'var(--snes-gold)' }} /> NEW VENUE OPENED: {v}
                   </div>
                 ))}
                 {cityUnlocks.map((w) => (
                   <div key={w} className="snes-pixel" style={{
-                    fontSize: '10px', color: 'var(--snes-gold)', letterSpacing: 0, lineHeight: 1.6,
+                    fontSize: '11px', color: 'var(--snes-ink)', letterSpacing: 0, lineHeight: 1.5,
                     display: 'flex', alignItems: 'center', gap: '6px'
                   }}>
-                    <PixelIcon name="pin" size={12} style={{ flexShrink: 0 }} /> {w}
+                    <PixelIcon name="pin" size={12} style={{ flexShrink: 0, color: 'var(--snes-gold)' }} /> {w}
                   </div>
                 ))}
                 {objectivesCompleted.map((o) => {
                   const fame = objectiveManager.getDefinition(o.id)?.fameReward;
                   return (
                     <div key={o.id} className="snes-pixel" style={{
-                      fontSize: '10px', color: 'var(--snes-gold)', letterSpacing: 0, lineHeight: 1.6,
+                      fontSize: '11px', color: 'var(--snes-ink)', letterSpacing: 0, lineHeight: 1.5,
                       display: 'flex', alignItems: 'center', gap: '6px'
                     }}>
-                      <PixelIcon name="trophy" size={12} style={{ flexShrink: 0 }} /> CHALLENGE CLEARED: {o.name}{fame ? ` — +${fame} Scene Points banked` : ''}
+                      <PixelIcon name="trophy" size={12} style={{ flexShrink: 0, color: 'var(--snes-gold)' }} /> CHALLENGE CLEARED: {o.name}{fame ? ` — +${fame} Scene Points banked` : ''}
                     </div>
                   );
                 })}
@@ -592,20 +622,23 @@ export const TurnResultsModal: React.FC<TurnResultsModalProps> = ({
             {/* Faction standing shifts — turn-level, with the cause spelled out so
                 the meter's drift is attributable, not mysterious. */}
             {stage >= REVEAL_DONE && factionShifts.length > 0 && (
-              <div className="btb-pop" style={{ marginBottom: '20px' }}>
+              <div className="btb-pop" style={{ marginBottom: '12px' }}>
                 <h3 className="snes-pixel" style={{
-                  fontSize: '10px', color: 'var(--snes-purple)', marginTop: 0, marginBottom: '10px',
+                  fontSize: '11px', color: 'var(--snes-purple)', marginTop: 0, marginBottom: '8px',
                   letterSpacing: 0, lineHeight: 1.4, display: 'flex', alignItems: 'center', gap: '6px'
                 }}>Scene Politics <PixelIcon name="faction" size={12} /></h3>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
                   {factionShifts.map((f) => (
+                    // Ink text on paper; the faction's old neon hue survives only as
+                    // the dot (as text it measured 1.2-2.2:1 on the paper skins).
                     <span key={f.id} className="snes-pixel" style={{
-                      fontSize: '9px', letterSpacing: 0,
-                      color: FACTION_DISPLAY_COLOR[f.id] ?? 'var(--snes-ink)',
-                      border: `2px solid ${FACTION_DISPLAY_COLOR[f.id] ?? 'var(--snes-line)'}`,
-                      backgroundColor: 'var(--snes-bg-2)', padding: '3px 5px',
-                      display: 'inline-flex', alignItems: 'center', gap: '4px'
+                      fontSize: '11px', letterSpacing: 0,
+                      color: 'var(--snes-ink)',
+                      border: '2px solid var(--snes-line)',
+                      backgroundColor: 'var(--snes-bg-2)', padding: '3px 6px',
+                      display: 'inline-flex', alignItems: 'center', gap: '5px'
                     }}>
+                      <span aria-hidden style={{ width: '6px', height: '6px', borderRadius: '50%', flexShrink: 0, background: FACTION_DISPLAY_COLOR[f.id] ?? 'var(--snes-ink-mute)', boxShadow: '0 0 0 1px var(--snes-void)' }} />
                       {FACTION_SHORT_NAME[f.id] ?? f.id}
                       <span style={{ color: f.delta > 0 ? 'var(--snes-green)' : 'var(--snes-red)' }}>{fmtShift(f.delta)}</span>
                     </span>
@@ -619,9 +652,9 @@ export const TurnResultsModal: React.FC<TurnResultsModalProps> = ({
 
             {/* Equipped synergies (player-facing: "instincts") that kicked in this turn */}
             {stage >= REVEAL_DONE && synergyEffects.filter((s) => s.triggered).length > 0 && (
-              <div className="btb-pop" style={{ marginBottom: '20px' }}>
+              <div className="btb-pop" style={{ marginBottom: '12px' }}>
                 <h3 className="snes-pixel" style={{
-                  fontSize: '10px', color: 'var(--snes-purple)', marginTop: 0, marginBottom: '12px', letterSpacing: 0,
+                  fontSize: '11px', color: 'var(--snes-purple)', marginTop: 0, marginBottom: '8px', letterSpacing: 0,
                   display: 'flex', alignItems: 'center', gap: '6px'
                 }}>Instincts That Kicked In <PixelIcon name="instinct" size={13} /></h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -655,16 +688,16 @@ export const TurnResultsModal: React.FC<TurnResultsModalProps> = ({
               <div className="btb-pop" style={{
                 backgroundColor: 'var(--snes-bg-2)',
                 borderRadius: 0,
-                padding: '16px',
-                marginBottom: '20px',
+                padding: '10px 14px',
+                marginBottom: '12px',
                 border: '2px solid var(--snes-void)',
                 borderLeft: '4px solid var(--snes-gold)'
               }}>
                 <h3 className="snes-pixel" style={{
-                  fontSize: '10px',
+                  fontSize: '11px',
                   color: 'var(--snes-ink)',
                   marginTop: 0,
-                  marginBottom: '10px',
+                  marginBottom: '6px',
                   letterSpacing: 0,
                   lineHeight: 1.4
                 }}>Day Job</h3>
@@ -684,7 +717,7 @@ export const TurnResultsModal: React.FC<TurnResultsModalProps> = ({
               <div className="btb-pop" style={{
                 backgroundColor: 'var(--snes-bg-2)',
                 borderRadius: 0,
-                padding: '16px',
+                padding: '10px 14px',
                 border: '2px solid var(--snes-red)',
                 borderLeft: '4px solid var(--snes-red)'
               }}>

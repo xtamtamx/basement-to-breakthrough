@@ -12,7 +12,6 @@ import {
 import { captureRuntimeSnapshot } from '@game/persistence/runtimeSnapshot';
 import { dayJobSystem } from '@game/mechanics/DayJobSystem';
 import { haptics } from '@utils/mobile';
-import { Megaphone, Radio, Globe, Users, TrendingUp, Clock, Star, Handshake } from 'lucide-react';
 import { PixelIcon } from '@components/ui/PixelIcon';
 
 type ViewType = "city" | "bands" | "shows" | "promotion" | "synergies" | "jobs" | "progression";
@@ -52,7 +51,13 @@ export const PromotionView: React.FC<PromotionViewProps> = ({ onNavigate }) => {
     }
   };
 
-  const selectedShow = scheduledShows.find(s => s.id === selectedShowId);
+  // Nothing picked yet (or the pick has since played) → work the soonest show, so
+  // the activities are on screen without a hunt-and-tap on an unmarked card.
+  const soonestShow = scheduledShows.reduce<(typeof scheduledShows)[number] | undefined>(
+    (best, s) => (!best || s.turnsUntilShow < best.turnsUntilShow ? s : best),
+    undefined,
+  );
+  const selectedShow = scheduledShows.find(s => s.id === selectedShowId) ?? soonestShow;
   // A promo is priced for the room it's promoting, and a show can only take one
   // push per turn it's been on the calendar — both have to be visible here or the
   // card lies about what the button does.
@@ -60,15 +65,16 @@ export const PromotionView: React.FC<PromotionViewProps> = ({ onNavigate }) => {
   const workingDayJob = !!dayJobSystem.getCurrentJob();
   const promoBudget = selectedShow ? promoBudgetFor(selectedShow, { workingDayJob }) : 0;
   const promoLeft = selectedShow ? promoBudget - promosUsed(selectedShow) : 0;
-  const promotionReport = selectedShowId ? showPromotionSystem.getPromotionReport(selectedShowId) : null;
+  const promotionReport = selectedShow ? showPromotionSystem.getPromotionReport(selectedShow.id) : null;
 
-  const getPromotionIcon = (type: PromotionType) => {
+  // PixelIcon glyph per activity (the same family as the nav's megaphone).
+  const getPromotionIcon = (type: PromotionType): string => {
     switch (type) {
-      case PromotionType.SOCIAL_MEDIA: return <Globe size={20} />;
-      case PromotionType.FLYERS: return <Megaphone size={20} />;
-      case PromotionType.RADIO: return <Radio size={20} />;
-      case PromotionType.WORD_OF_MOUTH: return <Users size={20} />;
-      default: return <Megaphone size={20} />;
+      case PromotionType.SOCIAL_MEDIA: return 'web';
+      case PromotionType.FLYERS: return 'megaphone';
+      case PromotionType.RADIO: return 'radio';
+      case PromotionType.WORD_OF_MOUTH: return 'fans';
+      default: return 'megaphone';
     }
   };
 
@@ -112,7 +118,7 @@ export const PromotionView: React.FC<PromotionViewProps> = ({ onNavigate }) => {
         gap: '10px'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-          <Megaphone size={18} color="var(--snes-magenta)" />
+          <PixelIcon name="megaphone" size={18} color="var(--snes-magenta)" />
           <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
             <h2 className="snes-pixel" style={{
               fontSize: '12px',
@@ -131,12 +137,12 @@ export const PromotionView: React.FC<PromotionViewProps> = ({ onNavigate }) => {
           flexShrink: 0
         }}>
           <StatPill
-            icon={<Star size={12} color="var(--snes-gold)" />}
+            icon={<PixelIcon name="fame" size={12} color="var(--snes-gold)" />}
             value={reputation}
             color="var(--snes-ink)"
           />
           <StatPill
-            icon={<Handshake size={12} color="var(--snes-cyan)" />}
+            icon={<PixelIcon name="handshake" size={12} color="var(--snes-cyan)" />}
             value={connections}
             color="var(--snes-ink)"
           />
@@ -201,7 +207,7 @@ export const PromotionView: React.FC<PromotionViewProps> = ({ onNavigate }) => {
               }}>Upcoming Shows</h3>
               <div style={{ display: 'grid', gap: '8px' }}>
                 {scheduledShows.map(show => {
-                  const isSelected = show.id === selectedShowId;
+                  const isSelected = show.id === selectedShow?.id;
                   const report = showPromotionSystem.getPromotionReport(show.id);
                   const showBandIds = show.lineup ?? [show.bandId];
                   const bandNames = showBandIds
@@ -217,13 +223,10 @@ export const PromotionView: React.FC<PromotionViewProps> = ({ onNavigate }) => {
                         setSelectedShowId(show.id);
                         haptics.light();
                       }}
+                      className="snes-panel"
                       style={{
-                        backgroundColor: 'var(--snes-bg)',
-                        border: isSelected ? '2px solid var(--snes-magenta)' : '2px solid var(--snes-void)',
-                        boxShadow: isSelected
-                          ? 'inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void)'
-                          : 'inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void)',
-                        borderRadius: 0,
+                        /* The skin's .snes-panel is the card; only the selected edge is ours. */
+                        borderColor: isSelected ? 'var(--snes-magenta)' : undefined,
                         padding: '12px',
                         cursor: 'pointer',
                         transition: 'none',
@@ -264,18 +267,20 @@ export const PromotionView: React.FC<PromotionViewProps> = ({ onNavigate }) => {
                               color: 'var(--snes-ink-dim)',
                               letterSpacing: 0
                             }}>
-                              <Clock size={11} color="var(--snes-ink-dim)" />
-                              {show.turnsUntilShow} turns
+                              <PixelIcon name="calendar" size={11} color="var(--snes-ink-dim)" />
+                              {show.turnsUntilShow === 1 ? '1 turn' : `${show.turnsUntilShow} turns`}
                             </span>
                             <span className="snes-pixel" style={{
                               fontSize: '11px',
                               display: 'flex',
                               alignItems: 'center',
                               gap: '4px',
-                              color: 'var(--snes-magenta)',
+                              /* Ink text, magenta glyph: magenta and red are one hue in
+                                 the paper skin, and a level isn't a loss. */
+                              color: 'var(--snes-ink)',
                               letterSpacing: 0
                             }}>
-                              <TrendingUp size={11} color="var(--snes-magenta)" />
+                              <PixelIcon name="sparkle" size={11} color="var(--snes-magenta)" />
                               Level {report?.currentLevel ?? 0}/5
                             </span>
                           </div>
@@ -374,7 +379,7 @@ export const PromotionView: React.FC<PromotionViewProps> = ({ onNavigate }) => {
                           padding: '4px 10px',
                           letterSpacing: 0
                         }}>
-                          {React.cloneElement(getPromotionIcon(promo), { size: 13, color: 'var(--snes-green)' })}
+                          <PixelIcon name={getPromotionIcon(promo)} size={13} color="var(--snes-green)" />
                           <span>{PROMOTION_ACTIVITIES[promo].name}</span>
                         </div>
                       ))}
@@ -421,7 +426,7 @@ export const PromotionView: React.FC<PromotionViewProps> = ({ onNavigate }) => {
                             color: 'var(--snes-magenta)',
                             opacity: isDisabled ? 0.55 : 1
                           }}>
-                            {React.cloneElement(getPromotionIcon(promotionType), { size: 20 })}
+                            <PixelIcon name={getPromotionIcon(promotionType)} size={20} />
                           </div>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ opacity: isDisabled ? 0.55 : 1 }}>
@@ -575,7 +580,7 @@ export const PromotionView: React.FC<PromotionViewProps> = ({ onNavigate }) => {
                     </div>
                     <div>
                       <p className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink-dim)', margin: '0 0 6px', textTransform: 'uppercase', letterSpacing: 0 }}>Promotion Boost</p>
-                      <p className="snes-pixel" style={{ fontSize: '12px', color: 'var(--snes-magenta)', margin: 0, lineHeight: 1, letterSpacing: 0 }}>
+                      <p className="snes-pixel" style={{ fontSize: '12px', color: 'var(--snes-ink)', margin: 0, lineHeight: 1, letterSpacing: 0 }}>
                         +{((promotionReport.totalMultiplier - 1) * 100).toFixed(0)}%
                       </p>
                     </div>

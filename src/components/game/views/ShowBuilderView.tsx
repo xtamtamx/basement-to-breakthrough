@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useGameStore } from '@stores/gameStore';
+import { useUiHandoff } from '@stores/uiHandoffStore';
 import { Venue, Show, Band, ShowDeal } from '@game/types';
 import { haptics } from '@utils/mobile';
 import { audio } from '@utils/simpleAudio';
@@ -35,7 +36,6 @@ import { runManager } from '@game/mechanics/RunManager';
 import { metaProgressionManager } from '@game/mechanics/MetaProgressionManager';
 import { tutorialManager } from '@game/tutorial/TutorialManager';
 import { COMBO_MULT_CAP } from '@game/constants/runConstants';
-import { Calendar, MapPin, Users, AlertCircle, TrendingUp, Check, Ban } from 'lucide-react';
 import { PixelIcon } from '@components/ui/PixelIcon';
 import { BandLogo } from '@components/ui/BandLogo';
 
@@ -62,7 +62,7 @@ const StepHeader: React.FC<{
       width: '22px',
       height: '22px',
       backgroundColor: active ? 'var(--snes-magenta)' : 'var(--snes-bg-2)',
-      color: active ? '#f7efe0' : 'var(--snes-ink-mute)',
+      color: active ? 'var(--skin-on-accent, #f7efe0)' : 'var(--snes-ink-mute)',
       border: '2px solid var(--snes-void)',
       boxShadow: active
         ? 'inset 1px 1px 0 0 rgba(255,255,255,0.4)'
@@ -71,7 +71,7 @@ const StepHeader: React.FC<{
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      fontSize: '9px',
+      fontSize: '11px',
       flexShrink: 0
     }}>{step}</span>
     {title}
@@ -230,6 +230,35 @@ export const ShowBuilderView: React.FC = () => {
     haptics.light();
   };
 
+  // Book from the map: the City venue sheet leaves its venue in the UI hand-off
+  // store and switches here. Take it once and preselect it through the SAME gates
+  // as tapping its card (a raided or unaffordable room stays unpicked, so the
+  // hand-off can't book around them), then bring that room into view.
+  const leftPaneRef = useRef<HTMLDivElement>(null);
+  const venueStepRef = useRef<HTMLElement>(null);
+  const pendingVenueId = useUiHandoff((s) => s.pendingVenueId);
+  useEffect(() => {
+    if (!pendingVenueId) return;
+    const id = useUiHandoff.getState().takePendingVenueId();
+    const venue = venues.find((v) => v.id === id);
+    if (!venue) return;
+    if (!difficultySystem.isVenueRaided(venue.id) && money >= venue.rent) setSelectedVenueId(venue.id);
+    // Scroll the left pane itself (scrollIntoView would also nudge the
+    // overflow-hidden shells around it). Step header at the top, unless that
+    // would leave the room's own card below the fold.
+    const pane = leftPaneRef.current;
+    const step = venueStepRef.current;
+    if (!pane || !step) return;
+    const paneTop = pane.getBoundingClientRect().top;
+    let top = pane.scrollTop + step.getBoundingClientRect().top - paneTop;
+    const card = step.querySelector<HTMLElement>(`[data-venue-id="${venue.id}"]`);
+    if (card) {
+      const cardBottom = pane.scrollTop + card.getBoundingClientRect().bottom - paneTop;
+      if (cardBottom - top > pane.clientHeight) top = cardBottom - pane.clientHeight + 8;
+    }
+    pane.scrollTop = Math.max(0, top);
+  }, [pendingVenueId, venues, money]);
+
   const calculateShowPreview = () => {
     if (!selectedVenue || selectedBands.length === 0) return null;
 
@@ -349,6 +378,9 @@ export const ShowBuilderView: React.FC = () => {
   }, [deal, canOfferDoor]);
 
   const preview = calculateShowPreview();
+  // Net written the way the breakdown writes it (+$22 / -$45), shared by the
+  // rail's Net row and the pinned Book button so the decision number is on the CTA.
+  const netLabel = preview ? `${preview.netRevenue >= 0 ? '+' : '-'}$${Math.abs(preview.netRevenue)}` : '';
 
   // The "ooh!" beat: when tweaking the bill lights up a NEW combo, ding +
   // buzz so build-craft feels alive. Only fires on an increase (not on un-picks
@@ -442,6 +474,9 @@ export const ShowBuilderView: React.FC = () => {
     setSelectedVenueId(null);
     setTicketPrice(15);
     setDeal('guarantee');
+    // Back to the top, where the new Upcoming Shows row is flashing — the reset
+    // form used to sit under a deep scroll with nothing to look at.
+    leftPaneRef.current?.scrollTo({ top: 0 });
   };
 
   return (
@@ -481,24 +516,27 @@ export const ShowBuilderView: React.FC = () => {
       {/* Content — landscape two-pane: build inputs scroll on the LEFT; the live
           payoff + Book stay pinned on the RIGHT, always in view while you pick. */}
       <div style={{ flex: 1, display: 'flex', gap: '12px', minHeight: 0, padding: '12px', paddingBottom: 'calc(var(--nav-h, 42px) + 8px + env(safe-area-inset-bottom))' }}>
-        <div style={{ flex: '1.5 1 0', overflowY: 'auto', minWidth: 0, paddingRight: '2px' }}>
+        <div ref={leftPaneRef} style={{ flex: '1.5 1 0', overflowY: 'auto', minWidth: 0, paddingRight: '2px' }}>
         {/* Upcoming shows — what's booked and when it plays (reactive countdown). */}
         {scheduledShows.filter((s) => s.status === 'SCHEDULED').length > 0 && (
           <div className="snes-panel-inset" style={{ marginBottom: '16px', padding: '10px 12px' }}>
             <div className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-gold)', letterSpacing: 0, marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Calendar size={12} /> Upcoming Shows
+              <PixelIcon name="calendar" size={12} /> Upcoming Shows
             </div>
             {scheduledShows.filter((s) => s.status === 'SCHEDULED').map((s) => {
               const inTurns = (s.scheduledTurn ?? currentRound) - currentRound;
               const headliner = allBands.find((b) => b.id === (s.lineup?.[0] ?? s.bandId));
+              // The rest of the bill, so a three-band night doesn't read as a solo set.
+              const moreActs = Math.max(0, (s.lineup?.length ?? 1) - 1);
               const venue = allVenues.find((v) => v.id === s.venueId);
               const isFresh = justBooked?.id === s.id; // just landed — flash it gold
               return (
                 <div key={s.id} className={isFresh ? 'btb-glow' : undefined} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', padding: '3px 0' }}>
-                  <span style={{ fontSize: '11px', color: isFresh ? 'var(--snes-gold)' : 'var(--snes-ink-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
-                    {headliner ? <BandLogo band={headliner} variant="inline" /> : '???'} · {venue?.name ?? '???'}
+                  <span style={{ flex: 1, fontSize: '11px', color: isFresh ? 'var(--snes-gold)' : 'var(--snes-ink-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                    {headliner ? <BandLogo band={headliner} variant="inline" /> : '???'}
+                    {moreActs > 0 && ` + ${moreActs} more`} · {venue?.name ?? '???'}
                   </span>
-                  <span className="snes-pixel" style={{ flexShrink: 0, fontSize: '9px', letterSpacing: 0, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <span className="snes-pixel" style={{ flexShrink: 0, fontSize: '11px', letterSpacing: 0, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                     {/* The terms you agreed to, still readable on show week — a
                         door deal changes what the night is worth, so it can't
                         vanish the moment the form resets. */}
@@ -509,6 +547,16 @@ export const ShowBuilderView: React.FC = () => {
                       {inTurns <= 0 ? 'tonight' : inTurns === 1 ? 'next turn' : `in ${inTurns} turns`}
                     </span>
                   </span>
+                  {/* Where it is — switches to City and frames the room. */}
+                  <button
+                    type="button"
+                    className="snes-btn snes-btn--ghost"
+                    onClick={() => { haptics.light(); useUiHandoff.getState().showOnMap('venue', s.venueId); }}
+                    aria-label={`Show on map: ${venue?.name ?? 'this venue'}`}
+                    style={{ flexShrink: 0, minHeight: '36px', padding: '0 10px', gap: '5px' }}
+                  >
+                    <PixelIcon name="pin" size={11} /> Map
+                  </button>
                 </div>
               );
             })}
@@ -537,8 +585,8 @@ export const ShowBuilderView: React.FC = () => {
               textAlign: 'center',
               color: 'var(--snes-ink-dim)'
             }}>
-              <Users size={28} color="var(--snes-ink-mute)" style={{ marginBottom: '8px' }} />
-              <p className="snes-pixel" style={{ margin: '0 0 8px', fontSize: '10px', color: 'var(--snes-ink)' }}>No bands available</p>
+              <PixelIcon name="fans" size={28} color="var(--snes-ink-mute)" style={{ marginBottom: '8px' }} />
+              <p className="snes-pixel" style={{ margin: '0 0 8px', fontSize: '11px', color: 'var(--snes-ink)' }}>No bands available</p>
               <p style={{ fontSize: '12px', margin: 0, color: 'var(--snes-ink-dim)' }}>Unlock acts by playing — then sign them or book them as guests.</p>
             </div>
           ) : (
@@ -560,14 +608,11 @@ export const ShowBuilderView: React.FC = () => {
                     key={band.id}
                     onClick={() => handleBandToggle(band.id)}
                     disabled={isBlocked}
+                    aria-pressed={isSelected}
+                    className="snes-panel"
                     style={{
-                      backgroundColor: isSelected ? 'var(--snes-bg)' : 'var(--snes-bg-2)',
-                      border: '2px solid',
-                      borderColor: isUnavailable ? 'var(--snes-red)' : isSelected ? 'var(--snes-magenta)' : 'var(--snes-void)',
-                      boxShadow: isSelected
-                        ? 'inset 1px 1px 0 0 var(--snes-edge-lt)'
-                        : 'inset 1px 1px 0 0 var(--snes-line)',
-                      borderRadius: 0,
+                      /* The skin's .snes-panel is the card; only the state edge is ours. */
+                      borderColor: isUnavailable ? 'var(--snes-red)' : isSelected ? 'var(--snes-magenta)' : undefined,
                       padding: '10px 12px',
                       minHeight: '44px',
                       cursor: isBlocked ? 'not-allowed' : 'pointer',
@@ -596,7 +641,9 @@ export const ShowBuilderView: React.FC = () => {
                         </div>
                         <div style={{
                           fontSize: '11px',
-                          color: isUnavailable ? 'var(--snes-red)' : isSelected ? 'var(--snes-magenta)' : 'var(--snes-ink-dim)'
+                          /* Ink, not magenta, when picked — magenta and red are one
+                             hue in the paper skin; the border carries the selection. */
+                          color: isUnavailable ? 'var(--snes-red)' : isSelected ? 'var(--snes-ink)' : 'var(--snes-ink-dim)'
                         }}>
                           {isUnavailable
                             ? 'On a drama break this turn'
@@ -667,7 +714,7 @@ export const ShowBuilderView: React.FC = () => {
                       </div>
                       <span style={{ flexShrink: 0, display: 'flex', alignItems: 'center' }}>
                         {isUnavailable ? (
-                          <Ban size={16} color="var(--snes-red)" />
+                          <PixelIcon name="ban" size={16} color="var(--snes-red)" />
                         ) : isSelected ? (
                           <span style={{
                             width: '22px',
@@ -680,7 +727,7 @@ export const ShowBuilderView: React.FC = () => {
                             alignItems: 'center',
                             justifyContent: 'center'
                           }}>
-                            <Check size={14} color="#f7efe0" />
+                            <PixelIcon name="check" size={14} color="var(--skin-on-accent, #f7efe0)" />
                           </span>
                         ) : (
                           <span style={{
@@ -701,7 +748,7 @@ export const ShowBuilderView: React.FC = () => {
         </section>
 
         {/* Step 2: Select Venue */}
-        <section style={{ marginBottom: '16px' }}>
+        <section ref={venueStepRef} style={{ marginBottom: '16px' }}>
           <StepHeader step={2} title="Choose a Venue" active={selectedBandIds.length > 0} />
 
           <div style={{ display: 'grid', gap: '8px' }}>
@@ -722,16 +769,13 @@ export const ShowBuilderView: React.FC = () => {
               return (
                 <button
                   key={venue.id}
+                  data-venue-id={venue.id}
                   onClick={() => handleVenueSelect(venue)}
                   disabled={isBlocked}
+                  aria-pressed={isSelected}
+                  className="snes-panel"
                   style={{
-                    backgroundColor: isSelected ? 'var(--snes-bg)' : 'var(--snes-bg-2)',
-                    border: '2px solid',
-                    borderColor: isRaided ? 'var(--snes-red)' : isSelected ? 'var(--snes-magenta)' : 'var(--snes-void)',
-                    boxShadow: isSelected
-                      ? 'inset 1px 1px 0 0 var(--snes-edge-lt)'
-                      : 'inset 1px 1px 0 0 var(--snes-line)',
-                    borderRadius: 0,
+                    borderColor: isRaided ? 'var(--snes-red)' : isSelected ? 'var(--snes-magenta)' : undefined,
                     padding: '12px',
                     cursor: isBlocked ? 'not-allowed' : 'pointer',
                     opacity: isBlocked ? 0.55 : 1,
@@ -749,16 +793,16 @@ export const ShowBuilderView: React.FC = () => {
                       }}>{venue.name}</div>
                       <div style={{
                         fontSize: '12px',
-                        color: isSelected ? 'var(--snes-magenta)' : 'var(--snes-ink-dim)',
+                        color: isSelected ? 'var(--snes-ink)' : 'var(--snes-ink-dim)',
                         display: 'flex',
                         alignItems: 'center',
                         gap: '12px'
                       }}>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                          <MapPin size={12} color="var(--snes-cyan)" /> {venue.location.name}
+                          <PixelIcon name="pin" size={12} color="var(--snes-cyan)" /> {venue.location.name}
                         </span>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                          <Users size={12} color="var(--snes-purple)" /> {venue.capacity}
+                          <PixelIcon name="fans" size={12} color="var(--snes-purple)" /> {venue.capacity}
                         </span>
                       </div>
                       {/* One line of room character — the ladder finally speaks. */}
@@ -783,7 +827,7 @@ export const ShowBuilderView: React.FC = () => {
                               className="snes-pixel"
                               title={t.description}
                               style={{
-                                fontSize: '9px',
+                                fontSize: '11px',
                                 letterSpacing: 0,
                                 color: 'var(--snes-cyan)',
                                 backgroundColor: 'var(--snes-bg)',
@@ -805,7 +849,7 @@ export const ShowBuilderView: React.FC = () => {
                           alignItems: 'center',
                           gap: '4px'
                         }}>
-                          <Ban size={12} /> Police shutdown — closed this turn
+                          <PixelIcon name="ban" size={12} /> Police shutdown — closed this turn
                         </div>
                       )}
                     </div>
@@ -826,7 +870,7 @@ export const ShowBuilderView: React.FC = () => {
                       alignItems: 'center',
                       gap: '4px'
                     }}>
-                      <AlertCircle size={12} />
+                      <PixelIcon name="caution" size={12} />
                       Can't front the ${venue.rent} rent deposit
                     </div>
                   )}
@@ -853,7 +897,7 @@ export const ShowBuilderView: React.FC = () => {
             >
               <PixelIcon name="gear" size={13} />
               Improve {selectedVenue.name}
-              <span className="snes-pixel" style={{ fontSize: '10px', color: 'var(--snes-green)' }}>
+              <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-green)' }}>
                 from ${cheapestUpgrade}
               </span>
             </button>
@@ -902,7 +946,7 @@ export const ShowBuilderView: React.FC = () => {
                 the preview below. */}
             {preview && (
               <div className="snes-pixel" style={{ marginTop: '8px', fontSize: '11px', color: 'var(--snes-ink-dim)', textAlign: 'center', letterSpacing: 0 }}>
-                <span style={{ color: 'var(--snes-purple)' }}>~{preview.expectedAttendance}</span> in
+                <span style={{ color: 'var(--snes-purple)' }}>≈{preview.expectedAttendance}</span> in
                 <span style={{ color: 'var(--snes-ink-mute)' }}> · </span>
                 <span style={{ color: 'var(--snes-green)' }}>${preview.grossRevenue}</span> door
               </div>
@@ -911,7 +955,7 @@ export const ShowBuilderView: React.FC = () => {
               display: 'flex',
               justifyContent: 'space-between',
               marginTop: '8px',
-              fontSize: '9px',
+              fontSize: '11px',
               color: 'var(--snes-ink-mute)'
             }}>
               <span>$5</span>
@@ -946,13 +990,13 @@ export const ShowBuilderView: React.FC = () => {
                         opacity: locked ? 0.45 : 1,
                         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '3px',
                         background: active ? 'var(--snes-magenta)' : 'var(--snes-bg-3)',
-                        color: active ? '#f7efe0' : 'var(--snes-ink-dim)',
+                        color: active ? 'var(--skin-on-accent, #f7efe0)' : 'var(--snes-ink-dim)',
                         border: active ? '2px solid var(--snes-void)' : '2px solid var(--snes-line)',
                         boxShadow: 'inset 1px 1px 0 0 var(--snes-edge-lt)', borderRadius: 0,
                       }}
                     >
                       <span>{opt.label}</span>
-                      <span style={{ fontSize: '9px', opacity: 0.85 }}>{opt.sub}</span>
+                      <span style={{ fontSize: '11px', opacity: 0.85 }}>{opt.sub}</span>
                     </button>
                   );
                 })}
@@ -983,7 +1027,7 @@ export const ShowBuilderView: React.FC = () => {
               alignItems: 'center',
               gap: '6px'
             }}>
-              <TrendingUp size={14} color="var(--snes-green)" />
+              <PixelIcon name="sparkle" size={14} color="var(--snes-green)" />
               The Night Ahead
             </h3>
 
@@ -1161,7 +1205,7 @@ export const ShowBuilderView: React.FC = () => {
                     letterSpacing: 0
                   }}>Expected Crowd</div>
                   <div className="snes-pixel" style={{ fontSize: '12px', color: 'var(--snes-ink)', lineHeight: 1.2 }}>
-                    {preview.expectedAttendance}<span style={{ fontSize: '9px', color: 'var(--snes-ink-mute)' }}>/{preview.capacity}</span>
+                    {preview.expectedAttendance}<span style={{ fontSize: '11px', color: 'var(--snes-ink-mute)' }}>/{preview.capacity}</span>
                   </div>
                   <div className="snes-progress" style={{
                     height: '8px',
@@ -1187,7 +1231,7 @@ export const ShowBuilderView: React.FC = () => {
                     textTransform: 'uppercase',
                     letterSpacing: 0
                   }}>Hype Multiplier</div>
-                  <div className="snes-pixel" style={{ fontSize: '12px', color: 'var(--snes-magenta)', lineHeight: 1.2 }}>
+                  <div className="snes-pixel" style={{ fontSize: '12px', color: 'var(--snes-ink)', lineHeight: 1.2 }}>
                     {preview.totalMultiplier.toFixed(2)}x
                   </div>
                 </div>
@@ -1242,7 +1286,7 @@ export const ShowBuilderView: React.FC = () => {
                         ? `Door split (${Math.round(DOOR_SPLIT_BAND_SHARE * 100)}% of the gate)`
                         : `Band Fees${selectedBands.length > 1 ? ` (×${selectedBands.length})` : ''}`}
                     </span>
-                    <span className="snes-pixel" style={{ color: 'var(--snes-red)', fontSize: '11px' }}>{preview.dealIsDoor ? '~' : ''}-${preview.bandCost}</span>
+                    <span className="snes-pixel" style={{ color: 'var(--snes-red)', fontSize: '11px' }}>{preview.dealIsDoor ? '≈' : ''}-${preview.bandCost}</span>
                   </div>
                   <div style={{
                     display: 'flex',
@@ -1276,7 +1320,7 @@ export const ShowBuilderView: React.FC = () => {
         <div className="snes-panel-inset" style={{ padding: '10px 12px', marginBottom: '12px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
             <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink)', letterSpacing: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Calendar size={12} color="var(--snes-magenta)" /> When
+              <PixelIcon name="calendar" size={12} color="var(--snes-magenta)" /> When
             </span>
             <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-green)', letterSpacing: 0 }}>
               {leadTime === 1 ? 'plays next turn' : `plays in ${leadTime} turns`}
@@ -1292,7 +1336,7 @@ export const ShowBuilderView: React.FC = () => {
                 style={{
                   flex: 1, minHeight: '36px', fontSize: '11px', letterSpacing: 0, cursor: 'pointer',
                   background: leadTime === n ? 'var(--snes-magenta)' : 'var(--snes-bg-3)',
-                  color: leadTime === n ? '#f7efe0' : 'var(--snes-ink-dim)',
+                  color: leadTime === n ? 'var(--skin-on-accent, #f7efe0)' : 'var(--snes-ink-dim)',
                   border: leadTime === n ? '2px solid var(--snes-void)' : '2px solid var(--snes-line)',
                   boxShadow: 'inset 1px 1px 0 0 var(--snes-edge-lt)', borderRadius: 0,
                 }}
@@ -1321,23 +1365,23 @@ export const ShowBuilderView: React.FC = () => {
           {preview ? (
             <div className="snes-panel" style={{ padding: '14px' }}>
               <div className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-green)', letterSpacing: 0, marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <TrendingUp size={13} /> The Night
+                <PixelIcon name="sparkle" size={13} /> The Night
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--snes-ink-dim)', marginBottom: '6px' }}>
-                <span>Crowd</span><span className="snes-pixel" style={{ fontSize: '10px', color: 'var(--snes-ink)' }}>{preview.expectedAttendance}/{preview.capacity}</span>
+                <span>Crowd</span><span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink)' }}>{preview.expectedAttendance}/{preview.capacity}</span>
               </div>
               {/* Sits directly under Crowd (which it derives from) and ABOVE the money
                   rows, so the win-bar half of the trade is visible without scrolling
                   the rail on a short landscape screen. */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--snes-ink-dim)', marginBottom: '6px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--snes-ink-dim)', marginBottom: '8px' }}>
                 <span>Builds</span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                  <span className="snes-pixel" style={{ fontSize: '10px', color: 'var(--snes-purple)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                  <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-purple)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                     <PixelIcon name="fans" size={11} />+{preview.expectedFans}
                   </span>
                   <span
                     className="snes-pixel"
-                    style={{ fontSize: '10px', color: preview.isGouging ? 'var(--snes-red)' : 'var(--snes-gold)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                    style={{ fontSize: '11px', color: preview.isGouging ? 'var(--snes-red)' : 'var(--snes-gold)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
                     title={preview.isGouging ? `Over $${FAIR_DOOR_PRICE} at the door — the scene docks your cred` : undefined}
                   >
                     <PixelIcon name="fame" size={11} />+{preview.expectedRep}
@@ -1347,7 +1391,7 @@ export const ShowBuilderView: React.FC = () => {
                   {preview.dealIsDoor && (
                     <span
                       className="snes-pixel"
-                      style={{ fontSize: '10px', color: 'var(--snes-cyan)' }}
+                      style={{ fontSize: '11px', color: 'var(--snes-cyan)' }}
                       title="You carried the risk instead of the band. The scene keeps score."
                     >
                       +{DOOR_DEAL_DIY_POINTS} cred
@@ -1355,15 +1399,21 @@ export const ShowBuilderView: React.FC = () => {
                   )}
                 </span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--snes-ink-dim)', marginBottom: '6px' }}>
-                <span>Door + bar</span><span className="snes-pixel" style={{ fontSize: '10px', color: 'var(--snes-green)' }}>${preview.grossRevenue}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--snes-ink-dim)', marginBottom: '8px' }}>
-                <span>Costs</span><span className="snes-pixel" style={{ fontSize: '10px', color: 'var(--snes-red)' }}>-${preview.venueCost + preview.bandCost}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '2px solid var(--snes-line)', paddingTop: '8px' }}>
+              {/* Net is the booking decision, so it comes straight after what the
+                  night builds — inside the rail's first screen at 874×402, not
+                  under the pinned Book button. The money it nets out sits below
+                  it as a dimmer breakdown. */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '2px solid var(--snes-line)', paddingTop: '8px', marginBottom: '6px' }}>
                 <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink)', letterSpacing: 0 }}>Net</span>
-                <span className="snes-pixel" style={{ fontSize: '13px', letterSpacing: 0, color: preview.netRevenue >= 0 ? 'var(--snes-green)' : 'var(--snes-red)' }}>{preview.netRevenue >= 0 ? '+' : ''}${preview.netRevenue}</span>
+                <span className="snes-pixel" style={{ fontSize: '13px', letterSpacing: 0, color: preview.netRevenue >= 0 ? 'var(--snes-green)' : 'var(--snes-red)' }}>{netLabel}</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', paddingLeft: '8px', borderLeft: '2px solid var(--snes-line)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: 'var(--snes-ink-mute)' }}>
+                  <span>Door + bar</span><span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-green)' }}>${preview.grossRevenue}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: 'var(--snes-ink-mute)' }}>
+                  <span>Costs</span><span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-red)' }}>-${preview.venueCost + preview.bandCost}</span>
+                </div>
               </div>
               {preview.synergies.length > 0 && (
                 <div className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-gold)', letterSpacing: 0, marginTop: '10px', display: 'flex', alignItems: 'center', gap: '5px' }}><PixelIcon name="fire" size={12} /> {preview.synergies.length} combo{preview.synergies.length > 1 ? 's' : ''} firing</div>
@@ -1401,14 +1451,14 @@ export const ShowBuilderView: React.FC = () => {
             border: '2px solid var(--snes-gold)',
             backgroundColor: 'var(--snes-bg)',
             color: 'var(--snes-gold)',
-            fontSize: '10px',
+            fontSize: '11px',
             letterSpacing: 0,
             display: 'flex',
             alignItems: 'center',
             gap: '6px',
             flexWrap: 'wrap'
           }}>
-            <Check size={14} />
+            <PixelIcon name="check" size={14} />
             BOOKED — {justBooked.playsIn === 1 ? 'plays next turn' : `plays in ${justBooked.playsIn} turns`}
             {justBooked.combos > 0 && (
               <span style={{ color: 'var(--snes-green)' }}>
@@ -1433,15 +1483,15 @@ export const ShowBuilderView: React.FC = () => {
             flexShrink: 0,
             opacity: 1,
             backgroundColor: canBook ? undefined : 'var(--snes-bg-2)',
-            color: canBook ? '#f7efe0' : 'var(--snes-ink-dim)'
+            color: canBook ? 'var(--skin-on-accent, #f7efe0)' : 'var(--snes-ink-dim)'
           }}
         >
-          <Calendar size={20} />
+          <PixelIcon name="calendar" size={20} />
           {atBookingCap ? `${bookingSlots} slot${bookingSlots > 1 ? 's' : ''} full — let one play` :
            !selectedBands.length ? 'Pick a Band First' :
            !selectedVenue ? 'Pick a Venue' :
            (money < upFrontDue) ? `Can't cover the $${upFrontDue} deposit` :
-           'Book This Show'}
+           `Book This Show · ${netLabel}`}
         </button>
         </div>{/* end RIGHT pane */}
       </div>

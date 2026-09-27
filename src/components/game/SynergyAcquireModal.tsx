@@ -97,6 +97,15 @@ export const SynergyAcquireModal: React.FC<SynergyAcquireModalProps> = ({
 
   const acquireDisabled = picked === null || (isFull && selectedReplaceSlot === null);
 
+  // The header row carries the offer's identity (it used to render empty above
+  // an in-body header panel): the draft's call to pick, or the instinct itself.
+  const title = (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+      <PixelIcon name={isDraft ? 'instinct' : synergy.icon} size={20} style={{ flexShrink: 0, color: 'var(--snes-gold)' }} />
+      <span>{isDraft ? 'Milestone! Pick one instinct' : synergy.name}</span>
+    </span>
+  );
+
   return (
     <SnesModal
       onClose={handleDiscard}
@@ -105,6 +114,7 @@ export const SynergyAcquireModal: React.FC<SynergyAcquireModalProps> = ({
           ? `New instinct draft: pick one of ${offers.length}`
           : `New synergy offered: ${synergy.name}`
       }
+      title={title}
       maxWidth={isDraft ? 700 : 440}
       accent={accent}
       closeOnBackdrop={false}
@@ -137,9 +147,6 @@ export const SynergyAcquireModal: React.FC<SynergyAcquireModalProps> = ({
       <div>
         {isDraft && (
           <>
-            <p className="snes-pixel" style={{ fontSize: '10px', color: 'var(--snes-gold)', margin: '0 0 12px 0', lineHeight: 1.5 }}>
-              Milestone! Pick ONE instinct:
-            </p>
             {/* Candidates side-by-side — landscape-friendly draft row. */}
             <div style={{ display: 'flex', gap: '10px', alignItems: 'stretch' }}>
               {offers.map((offer) => {
@@ -169,13 +176,13 @@ export const SynergyAcquireModal: React.FC<SynergyAcquireModalProps> = ({
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
                       <PixelIcon name={offer.icon} size={20} style={{ flexShrink: 0, color: 'var(--snes-gold)' }} />
-                      <span className="snes-pixel" style={{ fontSize: '10px', color: 'var(--snes-ink)', lineHeight: 1.3 }}>
+                      <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink)', lineHeight: 1.3 }}>
                         {offer.name}
                       </span>
                     </div>
                     <span
                       className="snes-pixel"
-                      style={{ fontSize: '8px', color: cardAccent, letterSpacing: 0, textTransform: 'uppercase', display: 'block', marginBottom: '8px' }}
+                      style={{ fontSize: '11px', color: cardAccent, letterSpacing: 0, textTransform: 'uppercase', display: 'block', marginBottom: '8px' }}
                     >
                       {offer.rarity}
                     </span>
@@ -200,43 +207,22 @@ export const SynergyAcquireModal: React.FC<SynergyAcquireModalProps> = ({
 
         {!isDraft && (
         <>
-        {/* Header */}
-        <div
+        {/* Rarity tag — the name + icon sit in the modal's title row. */}
+        <span
+          className="snes-pixel"
           style={{
-            padding: '12px 16px',
-            border: '2px solid var(--snes-void)',
-            backgroundColor: 'var(--snes-bg-2)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
+            fontSize: '11px',
+            color: accent,
+            letterSpacing: 0,
+            textTransform: 'uppercase',
+            display: 'inline-block',
           }}
         >
-          <PixelIcon name={synergy.icon} size={32} style={{ flexShrink: 0, color: 'var(--snes-gold)' }} />
-          <div style={{ minWidth: 0 }}>
-            <h2
-              className="snes-pixel"
-              style={{ fontSize: '12px', color: 'var(--snes-ink)', margin: 0, letterSpacing: 0, lineHeight: 1.5 }}
-            >
-              {synergy.name}
-            </h2>
-            <span
-              className="snes-pixel"
-              style={{
-                fontSize: '9px',
-                color: accent,
-                letterSpacing: 0,
-                textTransform: 'uppercase',
-                display: 'inline-block',
-                marginTop: '6px',
-              }}
-            >
-              {synergy.rarity}
-            </span>
-          </div>
-        </div>
+          {synergy.rarity}
+        </span>
 
         {/* Content */}
-        <div style={{ padding: '20px 0 0' }}>
+        <div style={{ padding: '8px 0 0' }}>
           <p style={{ color: 'var(--snes-ink-dim)', fontSize: '13px', lineHeight: 1.6, margin: '0 0 16px 0' }}>
             {synergy.description}
           </p>
@@ -254,7 +240,7 @@ export const SynergyAcquireModal: React.FC<SynergyAcquireModalProps> = ({
           >
             <h3
               className="snes-pixel"
-              style={{ fontSize: '9px', color: 'var(--snes-ink)', margin: '0 0 10px 0', letterSpacing: 0, lineHeight: 1.4 }}
+              style={{ fontSize: '11px', color: 'var(--snes-ink)', margin: '0 0 10px 0', letterSpacing: 0, lineHeight: 1.4 }}
             >
               Effects
             </h3>
@@ -286,7 +272,7 @@ export const SynergyAcquireModal: React.FC<SynergyAcquireModalProps> = ({
             <span
               className="snes-pixel"
               style={{
-                fontSize: '9px',
+                fontSize: '11px',
                 letterSpacing: 0,
                 color: 'var(--snes-ink)',
                 background: 'var(--snes-bg-3)',
@@ -317,7 +303,7 @@ export const SynergyAcquireModal: React.FC<SynergyAcquireModalProps> = ({
             >
               <h3
                 className="snes-pixel"
-                style={{ fontSize: '9px', color: 'var(--snes-red)', margin: '0 0 10px 0', letterSpacing: 0, lineHeight: 1.4 }}
+                style={{ fontSize: '11px', color: 'var(--snes-red)', margin: '0 0 10px 0', letterSpacing: 0, lineHeight: 1.4 }}
               >
                 Slots full! Choose one to replace:
               </h3>
@@ -359,7 +345,7 @@ export const SynergyAcquireModal: React.FC<SynergyAcquireModalProps> = ({
                         {selected && (
                           <span
                             className="snes-pixel"
-                            style={{ fontSize: '9px', letterSpacing: 0, color: 'var(--snes-red)', flexShrink: 0 }}
+                            style={{ fontSize: '11px', letterSpacing: 0, color: 'var(--snes-red)', flexShrink: 0 }}
                           >
                             REPLACE
                           </span>

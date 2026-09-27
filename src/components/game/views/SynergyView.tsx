@@ -6,7 +6,6 @@ import {
 } from '@game/mechanics/SynergyEngine';
 import { synergyManager, EquippedSynergy } from '@game/mechanics/SynergyManager';
 import { useGameStore } from '@stores/gameStore';
-import { Zap, Lock, Trophy } from 'lucide-react';
 import { PixelIcon } from '@components/ui/PixelIcon';
 
 type Tier = 'common' | 'rare' | 'legendary';
@@ -94,8 +93,9 @@ export const SynergyView: React.FC = () => {
       default: return 'var(--snes-ink-dim)';
     }
   };
-  const getTierIcon = (tier: string) =>
-    tier === 'legendary' ? <Trophy size={16} /> : <Zap size={16} />;
+  const tierIcon = (tier: string, size: number, color: string) => (
+    <PixelIcon name={tier === 'legendary' ? 'trophy' : 'energy'} size={size} style={{ flexShrink: 0, color }} />
+  );
 
   const filteredSynergies =
     filter === 'discovered' ? discoveredSynergies : allSynergies;
@@ -118,25 +118,47 @@ export const SynergyView: React.FC = () => {
       backgroundColor: 'var(--snes-void)',
       overflow: 'hidden'
     }}>
-      {/* Header */}
-      <div className="snes-bar snes-bar--top" style={{ padding: '6px 12px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-        <h2 className="snes-pixel" style={{ fontSize: '12px', color: 'var(--snes-magenta)', margin: 0 }}>
+      {/* Header — one <=40px row: title, the All/Discovered filter, and the
+          Hidden/Found counts (the filter used to be its own 50px band). */}
+      <div className="snes-bar snes-bar--top" style={{ padding: '1px 12px', minHeight: '40px', boxSizing: 'border-box', flexShrink: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <h2 className="snes-pixel" style={{ fontSize: '12px', color: 'var(--snes-magenta)', margin: 0, flexShrink: 0 }}>
           Synergy Discovery
         </h2>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span className="snes-chip snes-pixel" style={{ fontSize: '11px' }}>
-            <Lock size={12} color="var(--snes-ink-mute)" />
+        <div role="group" aria-label="Filter synergies" style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+          {([
+            ['all', 'All'],
+            ['discovered', 'Discovered'],
+          ] as const).map(([key, label]) => {
+            const active = filter === key;
+            // Both states are the same .snes-btn shape; only the fill changes.
+            return (
+              <button
+                key={key}
+                onClick={() => setFilter(key)}
+                aria-pressed={active}
+                className={active ? 'snes-btn snes-pixel' : 'snes-btn snes-btn--ghost snes-pixel'}
+                style={{ minHeight: '36px', padding: '0 12px', fontSize: '11px', cursor: 'pointer', transition: 'none' }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ flex: 1 }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+          <span className="snes-chip snes-pixel" style={{ fontSize: '11px', minHeight: '36px', boxSizing: 'border-box', padding: '0 8px', alignItems: 'center', gap: '5px' }}>
+            <PixelIcon name="lock" size={12} style={{ color: 'var(--snes-ink-mute)' }} />
             <span style={{ color: 'var(--snes-ink-dim)' }}>{undiscoveredCount} Hidden</span>
           </span>
-          <span className="snes-chip snes-pixel" style={{ fontSize: '11px' }}>
-            <Zap size={12} color="var(--snes-magenta)" />
+          <span className="snes-chip snes-pixel" style={{ fontSize: '11px', minHeight: '36px', boxSizing: 'border-box', padding: '0 8px', alignItems: 'center', gap: '5px' }}>
+            <PixelIcon name="energy" size={12} style={{ color: 'var(--snes-magenta)' }} />
             <span style={{ color: 'var(--snes-magenta)' }}>{discoveredSynergies.length} Found</span>
           </span>
         </div>
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingBottom: 'calc(var(--nav-h, 42px) + 8px + env(safe-area-inset-bottom))' }}>
-      <div style={{ padding: '4px 12px', backgroundColor: 'var(--snes-bg)', borderBottom: '2px solid var(--snes-line)' }}>
+      <div style={{ padding: '0 12px', backgroundColor: 'var(--snes-bg)', borderBottom: '2px solid var(--snes-line)' }}>
         <button
           type="button"
           aria-expanded={showInstincts}
@@ -148,7 +170,7 @@ export const SynergyView: React.FC = () => {
           <span>{showInstincts ? 'Hide ▲' : 'Show ▼'}</span>
         </button>
         {showInstincts && (
-        <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '2px' }}>
+        <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '6px' }}>
           {equipped.map((eq) => {
             const pill = conditionPill(eq, pillStats);
             return (
@@ -159,7 +181,7 @@ export const SynergyView: React.FC = () => {
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
                   <PixelIcon name={eq.synergy.icon} size={14} style={{ flexShrink: 0, color: 'var(--snes-gold)' }} />
-                  <span className="snes-pixel" style={{ fontSize: '9px', color: 'var(--snes-ink)', lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink)', lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {eq.synergy.name}
                   </span>
                 </div>
@@ -167,11 +189,11 @@ export const SynergyView: React.FC = () => {
                   {eq.synergy.effects.map((e) => e.description).join(' · ')}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                  <span className="snes-pixel" style={{ fontSize: '8px', color: pill.color, lineHeight: 1.4, textTransform: 'uppercase' }}>
+                  <span className="snes-pixel" style={{ fontSize: '11px', color: pill.color, lineHeight: 1.3, textTransform: 'uppercase' }}>
                     {pill.label}
                   </span>
                   {eq.synergy.trigger !== 'PASSIVE' && (
-                    <span style={{ fontSize: '10px', color: 'var(--snes-ink-mute)', flexShrink: 0 }} title="Times this instinct kicked in this run">
+                    <span style={{ fontSize: '11px', color: 'var(--snes-ink-mute)', flexShrink: 0 }} title="Times this instinct kicked in this run">
                       ×{eq.timesTriggered}
                     </span>
                   )}
@@ -191,7 +213,7 @@ export const SynergyView: React.FC = () => {
                 alignItems: 'center',
                 justifyContent: 'center',
                 color: 'var(--snes-ink-mute)',
-                fontSize: '9px',
+                fontSize: '11px',
               }}
             >
               OPEN SLOT
@@ -199,42 +221,6 @@ export const SynergyView: React.FC = () => {
           ))}
         </div>
         )}
-      </div>
-
-      {/* Filter Tabs */}
-      <div style={{ padding: '6px 12px', backgroundColor: 'var(--snes-bg)', borderBottom: '2px solid var(--snes-line)' }}>
-        <div style={{ display: 'flex', gap: '6px' }}>
-          {([
-            ['all', 'All'],
-            ['discovered', 'Discovered'],
-          ] as const).map(([key, label]) => {
-            const active = filter === key;
-            return (
-              <button
-                key={key}
-                onClick={() => setFilter(key)}
-                className={active ? 'snes-btn snes-pixel' : 'snes-pixel'}
-                style={{
-                  padding: '10px 12px',
-                  fontSize: '11px',
-                  textTransform: 'uppercase',
-                  cursor: 'pointer',
-                  minHeight: '40px',
-                  transition: 'none',
-                  ...(active ? {} : {
-                    backgroundColor: 'var(--snes-bg-2)',
-                    color: 'var(--snes-ink-dim)',
-                    border: '2px solid var(--snes-void)',
-                    borderRadius: 0,
-                    boxShadow: 'inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void)'
-                  })
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       {/* Content */}
@@ -256,86 +242,106 @@ export const SynergyView: React.FC = () => {
             {tierOrder.map(tier => {
               const synergies = synergyByTier[tier];
               if (!synergies || synergies.length === 0) return null;
+              const found = synergies.filter((sy) => sy.discovered);
+              const locked = synergies.filter((sy) => !sy.discovered);
 
               return (
                 <section key={tier}>
                   <h3 className="snes-pixel" style={{
-                    fontSize: '10px',
-                    marginBottom: '10px',
+                    fontSize: '11px',
+                    margin: 0,
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
                     textTransform: 'uppercase',
                     color: 'var(--skin-on-void, var(--snes-ink))'
                   }}>
-                    {React.cloneElement(getTierIcon(tier), { size: 14, color: 'var(--skin-on-void-dim, var(--snes-ink-dim))' })}
+                    {tierIcon(tier, 14, 'var(--skin-on-void-dim, var(--snes-ink-dim))')}
                     {tier.charAt(0).toUpperCase() + tier.slice(1)} Tier
                   </h3>
+                  {/* One shared hint per tier, instead of the same line on every blank. */}
+                  {locked.length > 0 && (
+                    <p style={{ fontSize: '11px', color: 'var(--skin-on-void-dim, var(--snes-ink-mute))', fontStyle: 'italic', margin: '4px 0 0' }}>
+                      {locked.length} still hidden. Find the right band + venue pairing to discover them.
+                    </p>
+                  )}
 
-                  <div style={{ display: 'grid', gap: '8px' }}>
-                    {synergies.map(synergy => {
-                      const isDiscovered = synergy.discovered;
-                      return (
+                  {found.length > 0 && (
+                  <div style={{ display: 'grid', gap: '8px', marginTop: '8px' }}>
+                    {found.map(synergy => (
                         <div
                           key={synergy.id}
                           className="snes-panel"
-                          onClick={() => isDiscovered && setExpanded(expanded === synergy.id ? null : synergy.id)}
-                          role={isDiscovered ? 'button' : undefined}
-                          aria-expanded={isDiscovered ? expanded === synergy.id : undefined}
+                          onClick={() => setExpanded(expanded === synergy.id ? null : synergy.id)}
+                          role="button"
+                          aria-expanded={expanded === synergy.id}
                           style={{
                             borderColor: getTierHex(synergy.tier),
                             padding: '12px',
-                            opacity: isDiscovered ? 1 : 0.6,
-                            cursor: isDiscovered ? 'pointer' : 'default',
+                            cursor: 'pointer',
                             transition: 'none'
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'start', gap: '10px' }}>
-                            <div style={{ fontSize: '20px', flexShrink: 0 }}>
-                              {isDiscovered
-                                ? React.cloneElement(getTierIcon(synergy.tier), { size: 20, color: getTierHex(synergy.tier) })
-                                : <Lock size={20} color="var(--snes-ink-mute)" />}
-                            </div>
+                            {tierIcon(synergy.tier, 20, getTierHex(synergy.tier))}
 
                             <div style={{ flex: 1 }}>
                               <h4 className="snes-pixel" style={{
-                                fontSize: '10px',
+                                fontSize: '11px',
                                 color: 'var(--snes-ink)',
                                 marginBottom: '8px',
                                 lineHeight: 1.4
                               }}>
-                                {isDiscovered ? synergy.name : '???'}
+                                {synergy.name}
                               </h4>
-
-                              {isDiscovered ? (
-                                <>
-                                  <p style={{ fontSize: '12px', color: 'var(--snes-ink-dim)', margin: 0, lineHeight: 1.5 }}>
-                                    {synergy.description}
-                                  </p>
-                                  {expanded === synergy.id && (
-                                    <div style={{ marginTop: '8px', fontSize: '11px', lineHeight: 1.6 }}>
-                                      <div style={{ color: 'var(--snes-green)' }}>
-                                        +{Math.round((synergy.multiplier - 1) * 100)}% crowd
-                                        {synergy.reputationBonus > 0 && <span style={{ color: 'var(--snes-gold)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}> · +{synergy.reputationBonus} <PixelIcon name="fame" size={12} /> rep</span>}
-                                      </div>
-                                      <div style={{ color: 'var(--snes-ink-dim)', marginTop: '4px' }}><span style={{ color: 'var(--snes-ink-mute)' }}>How: </span>{synergy.recipe}</div>
-                                    </div>
-                                  )}
-                                  <div style={{ fontSize: '11px', color: 'var(--snes-ink-dim)', marginTop: '6px' }}>
-                                    {expanded === synergy.id ? '▲ hide' : '▼ how it fires'}
+                              <p style={{ fontSize: '12px', color: 'var(--snes-ink-dim)', margin: 0, lineHeight: 1.5 }}>
+                                {synergy.description}
+                              </p>
+                              {expanded === synergy.id && (
+                                <div style={{ marginTop: '8px', fontSize: '11px', lineHeight: 1.6 }}>
+                                  <div style={{ color: 'var(--snes-green)' }}>
+                                    +{Math.round((synergy.multiplier - 1) * 100)}% crowd
+                                    {synergy.reputationBonus > 0 && <span style={{ color: 'var(--snes-gold)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}> · +{synergy.reputationBonus} <PixelIcon name="fame" size={12} /> rep</span>}
                                   </div>
-                                </>
-                              ) : (
-                                <p style={{ fontSize: '12px', color: 'var(--snes-ink-mute)', fontStyle: 'italic', margin: 0 }}>
-                                  Find the right band + venue pairing to discover this synergy…
-                                </p>
+                                  <div style={{ color: 'var(--snes-ink-dim)', marginTop: '4px' }}><span style={{ color: 'var(--snes-ink-mute)' }}>How: </span>{synergy.recipe}</div>
+                                </div>
                               )}
+                              <div style={{ fontSize: '11px', color: 'var(--snes-ink-dim)', marginTop: '6px' }}>
+                                {expanded === synergy.id ? '▲ hide' : '▼ how it fires'}
+                              </div>
                             </div>
                           </div>
                         </div>
-                      );
-                    })}
+                    ))}
                   </div>
+                  )}
+
+                  {/* Undiscovered: compact dashed teaser tiles (the Bands locked
+                      pattern), several per row instead of a full-width blank each. */}
+                  {locked.length > 0 && (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(228px, 1fr))', gap: '8px', marginTop: '8px' }}>
+                      {locked.map((synergy) => (
+                        <div
+                          key={synergy.id}
+                          aria-label={`Undiscovered ${tier} synergy`}
+                          style={{
+                            backgroundColor: 'var(--snes-bg-2)',
+                            border: `2px dashed ${getTierHex(synergy.tier)}`,
+                            padding: '6px 10px',
+                            minHeight: '36px',
+                            boxSizing: 'border-box',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            color: 'var(--snes-ink-mute)',
+                          }}
+                        >
+                          <PixelIcon name="lock" size={14} style={{ flexShrink: 0 }} />
+                          <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink-dim)', letterSpacing: 0 }}>???</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </section>
               );
             })}
@@ -345,7 +351,7 @@ export const SynergyView: React.FC = () => {
         {/* Discovery Progress */}
         <div className="snes-panel snes-panel--magenta" style={{ marginTop: '24px', padding: '12px' }}>
           <h3 className="snes-pixel" style={{
-            fontSize: '10px',
+            fontSize: '11px',
             color: 'var(--snes-ink)',
             marginBottom: '12px',
             textTransform: 'uppercase'

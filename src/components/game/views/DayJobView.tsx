@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useGameStore } from '@stores/gameStore';
 import { dayJobSystem, DayJob, JobCategory } from '@game/mechanics/DayJobSystem';
 import { haptics } from '@utils/mobile';
-import { Briefcase, Clock, DollarSign, Star, Users, X } from 'lucide-react';
+import { useUiHandoff, isOnMap } from '@stores/uiHandoffStore';
 import { SnesModal } from '@/components/ui/SnesModal';
 import { PixelIcon } from '@components/ui/PixelIcon';
 
@@ -10,10 +10,12 @@ import { PixelIcon } from '@components/ui/PixelIcon';
 const SANS = "'Inter', system-ui, -apple-system, sans-serif";
 
 export const DayJobView: React.FC = () => {
-  const { reputation, connections, venues, stress } = useGameStore();
+  const { reputation, connections, venues, districts, stress } = useGameStore();
   const [availableJobs, setAvailableJobs] = useState<DayJob[]>([]);
   const [selectedJob, setSelectedJob] = useState<DayJob | null>(null);
   const [filterCategory, setFilterCategory] = useState<JobCategory | 'all'>('all');
+  // Places the city map actually drew — a job can be at a shop with no storefront.
+  const placedPlaces = useUiHandoff((s) => s.placedPlaces);
 
   useEffect(() => {
     // Load available jobs
@@ -89,7 +91,7 @@ export const DayJobView: React.FC = () => {
         alignItems: 'center',
         gap: '8px'
       }}>
-        <Briefcase size={18} color="var(--snes-cyan)" />
+        <PixelIcon name="briefcase" size={18} color="var(--snes-cyan)" />
         <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
           <h2 className="snes-pixel" style={{
             fontSize: '12px',
@@ -155,12 +157,12 @@ export const DayJobView: React.FC = () => {
                     marginBottom: stress > 70 ? '10px' : 0
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <DollarSign size={14} color="var(--snes-green)" />
+                      <PixelIcon name="money" size={14} color="var(--snes-green)" />
                       <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink)' }}>+${currentJob.moneyPerTurn}/turn</span>
                     </div>
                     {currentJob.reputationChange !== 0 && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Star size={14} color={currentJob.reputationChange > 0 ? 'var(--snes-gold)' : 'var(--snes-red)'} />
+                        <PixelIcon name="fame" size={14} color={currentJob.reputationChange > 0 ? 'var(--snes-gold)' : 'var(--snes-red)'} />
                         <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink)' }}>
                           {currentJob.reputationChange > 0 ? '+' : ''}{currentJob.reputationChange} rep/turn
                         </span>
@@ -168,7 +170,7 @@ export const DayJobView: React.FC = () => {
                     )}
                     {currentJob.fanChange !== 0 && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Users size={14} color={currentJob.fanChange > 0 ? 'var(--snes-purple)' : 'var(--snes-red)'} />
+                        <PixelIcon name="fans" size={14} color={currentJob.fanChange > 0 ? 'var(--snes-purple)' : 'var(--snes-red)'} />
                         <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink)' }}>
                           {currentJob.fanChange > 0 ? '+' : ''}{currentJob.fanChange} fans/turn
                         </span>
@@ -176,7 +178,7 @@ export const DayJobView: React.FC = () => {
                     )}
                     {currentJob.stressGain > 0 && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Clock size={14} color="var(--snes-gold)" />
+                        <PixelIcon name="stress" size={14} color="var(--snes-gold)" />
                         <span className="snes-pixel" style={{ fontSize: '11px', color: 'var(--snes-ink)' }}>+{currentJob.stressGain}% stress/turn</span>
                       </div>
                     )}
@@ -208,7 +210,7 @@ export const DayJobView: React.FC = () => {
                     flexShrink: 0,
                     padding: '8px 12px',
                     backgroundColor: 'var(--snes-red)',
-                    color: '#f7efe0',
+                    color: 'var(--skin-on-accent, #f7efe0)',
                     border: '2px solid var(--snes-void)',
                     borderRadius: 0,
                     boxShadow: 'inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void)',
@@ -223,7 +225,7 @@ export const DayJobView: React.FC = () => {
                   }}
                   aria-label="Quit job"
                 >
-                  <X size={14} />
+                  <PixelIcon name="x" size={14} />
                   Quit
                 </button>
               </div>
@@ -246,7 +248,7 @@ export const DayJobView: React.FC = () => {
               style={{
                 padding: '6px 10px',
                 backgroundColor: filterCategory === 'all' ? 'var(--snes-magenta)' : 'var(--snes-bg)',
-                color: filterCategory === 'all' ? '#f7efe0' : 'var(--snes-ink-dim)',
+                color: filterCategory === 'all' ? 'var(--skin-on-accent, #f7efe0)' : 'var(--snes-ink-dim)',
                 border: '2px solid var(--snes-void)',
                 borderRadius: 0,
                 boxShadow: filterCategory === 'all'
@@ -273,7 +275,7 @@ export const DayJobView: React.FC = () => {
                   gap: '5px',
                   padding: '6px 10px',
                   backgroundColor: filterCategory === category ? 'var(--snes-magenta)' : 'var(--snes-bg)',
-                  color: filterCategory === category ? '#f7efe0' : 'var(--snes-ink-dim)',
+                  color: filterCategory === category ? 'var(--skin-on-accent, #f7efe0)' : 'var(--snes-ink-dim)',
                   border: '2px solid var(--snes-void)',
                   borderRadius: 0,
                   boxShadow: filterCategory === category
@@ -326,6 +328,10 @@ export const DayJobView: React.FC = () => {
                   (!job.requirements.minConnections || connections >= job.requirements.minConnections)
                 );
                 const isSelected = selectedJob?.id === job.id;
+                // Shop and civic jobs live in a real building: say which district
+                // (names repeat across districts) and offer to find it on the map.
+                const shopId = job.location?.shopId;
+                const district = shopId ? districts.find(d => d.id === job.location?.districtId) : undefined;
 
                 return (
                   <div
@@ -333,12 +339,8 @@ export const DayJobView: React.FC = () => {
                     onClick={() => meetsRequirements && setSelectedJob(job)}
                     className="snes-panel"
                     style={{
-                      backgroundColor: 'var(--snes-bg)',
-                      border: isSelected ? '2px solid var(--snes-magenta)' : '2px solid var(--snes-void)',
-                      borderRadius: 0,
-                      boxShadow: isSelected
-                        ? 'inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void), 0 0 0 1px var(--snes-magenta)'
-                        : 'inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void)',
+                      /* The skin's .snes-panel is the card; only the selected edge is ours. */
+                      borderColor: isSelected ? 'var(--snes-magenta)' : undefined,
                       padding: '12px',
                       cursor: meetsRequirements ? 'pointer' : 'not-allowed',
                       opacity: meetsRequirements ? 1 : 0.55,
@@ -378,6 +380,40 @@ export const DayJobView: React.FC = () => {
                             <PixelIcon name="pin" size={12} />
                             {venue.location.name}
                           </p>
+                        )}
+                        {shopId && (
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            margin: '0 0 6px'
+                          }}>
+                            <span style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              fontSize: '13px',
+                              color: 'var(--snes-ink-dim)',
+                              minWidth: 0
+                            }}>
+                              <PixelIcon name="pin" size={11} />
+                              {district?.name ?? 'Around town'}
+                            </span>
+                            {isOnMap(placedPlaces, 'shop', shopId) && <button
+                              type="button"
+                              className="snes-btn snes-btn--ghost"
+                              onClick={(e) => {
+                                e.stopPropagation(); // the card behind it opens the take-job sheet
+                                haptics.light();
+                                useUiHandoff.getState().showOnMap('shop', shopId);
+                              }}
+                              aria-label={`Show on map: ${job.name}`}
+                              style={{ flexShrink: 0, minHeight: '36px', padding: '0 10px', gap: '5px' }}
+                            >
+                              <PixelIcon name="pin" size={11} /> Map
+                            </button>}
+                          </div>
                         )}
                         <p style={{
                           fontSize: '12px',
@@ -513,7 +549,7 @@ export const DayJobView: React.FC = () => {
                     flex: 1,
                     padding: '12px',
                     backgroundColor: 'var(--snes-magenta)',
-                    color: '#f7efe0',
+                    color: 'var(--skin-on-accent, #f7efe0)',
                     border: '2px solid var(--snes-void)',
                     borderRadius: 0,
                     boxShadow: 'inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void)',
@@ -528,7 +564,7 @@ export const DayJobView: React.FC = () => {
                     transition: 'none'
                   }}
                 >
-                  <Briefcase size={16} />
+                  <PixelIcon name="briefcase" size={16} />
                   Take Job
                 </button>
               </div>

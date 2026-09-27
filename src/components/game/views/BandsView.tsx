@@ -7,7 +7,7 @@ import { useGameStore } from '@stores/gameStore';
 import { runManager } from '@game/mechanics/RunManager';
 import { bandRelationships } from '@game/mechanics/BandRelationships';
 import { nextBookingManagerCost } from '@game/constants/runConstants';
-import { UserPlus, Check, Briefcase } from 'lucide-react';
+import { UserPlus } from 'lucide-react';
 import { bandFactionBadge } from '@game/world/factionDisplay';
 import { BAND_TRAIT_CATALOG, CONDITION_LABEL, type CatalogEntry } from '@game/data/bandTraits';
 import { metaSnapshot, bandLockInfo, isBandHidden, type BandLockInfo } from '@game/world/bandUnlocks';
@@ -16,7 +16,6 @@ import { PixelIcon } from '@components/ui/PixelIcon';
 import { BandLogo } from '@components/ui/BandLogo';
 import { getCity } from '@/data/cities';
 import { TOURING_ENABLED } from '@/config/featureFlags';
-import { Lock, Home } from 'lucide-react';
 
 type Filter = 'all' | 'available' | 'roster';
 type Sort = 'popularity' | 'authenticity' | 'name' | 'genre';
@@ -51,8 +50,10 @@ const SORTS: { id: Sort; label: string }[] = [
 const traitEntries = (b: Band): CatalogEntry[] =>
   (b.traits ?? []).map((t) => BAND_TRAIT_CATALOG[t.id]).filter(Boolean);
 
+// Popularity is neutral ink: in the balanced skin magenta and the danger red are
+// the same marker red (1.06:1), so a popularity number read like a loss.
 const STAT_ROWS = (b: Band) => ([
-  ['Popularity', b.popularity, C.magenta],
+  ['Popularity', b.popularity, C.ink],
   ['Energy', b.energy, C.gold],
   ['Authenticity', b.authenticity, C.green],
   ['Technical', b.technicalSkill, C.cyan],
@@ -182,11 +183,11 @@ export const BandsView: React.FC = () => {
       onClick={() => { onClick(); haptics.light(); }}
       className="snes-pixel btb-press"
       style={{
-        padding: '7px 10px', minHeight: '44px',
+        padding: '0 10px', minHeight: '36px',
         background: active ? activeColor : 'transparent',
         // On-accent text: cream on magenta (shared convention), per-skin token on
         // gold (golds are dark ochre on paper skins; fallback = base neon skin).
-        color: active ? (activeColor === C.gold ? 'var(--skin-on-gold, #3a2e00)' : '#f7efe0') : C.mute,
+        color: active ? (activeColor === C.gold ? 'var(--skin-on-gold, #3a2e00)' : 'var(--skin-on-accent, #f7efe0)') : C.mute,
         border: active ? `2px solid ${activeColor}` : `2px solid transparent`,
         fontSize: '11px', letterSpacing: 0, cursor: 'pointer', whiteSpace: 'nowrap',
       }}
@@ -200,7 +201,8 @@ export const BandsView: React.FC = () => {
       {/* ── Thin landscape header: everything on one horizontal row ── */}
       <div className="snes-bar snes-bar--top" style={{
         flexShrink: 0,
-        padding: 'calc(6px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left))',
+        // One row, <=40px (canon): 36px segments + 1px padding + the 2px rule.
+        padding: 'calc(1px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 1px calc(12px + env(safe-area-inset-left))',
         display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'nowrap',
       }}>
         <h2 className="snes-pixel" style={{ fontSize: '12px', color: C.ink, margin: 0, letterSpacing: 0, flexShrink: 0 }}>Roster</h2>
@@ -209,22 +211,22 @@ export const BandsView: React.FC = () => {
           className="snes-chip btb-press"
           onClick={() => { setShowSlots(true); haptics.light(); }}
           title="Roster slots — tap for the breakdown"
-          style={{ flexShrink: 0, minHeight: '44px', padding: '5px 12px', fontSize: '11px', cursor: 'pointer', color: rosterFull ? C.red : C.green, borderColor: C.void, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+          style={{ flexShrink: 0, minHeight: '36px', padding: '0 12px', fontSize: '11px', cursor: 'pointer', color: rosterFull ? C.red : C.green, borderColor: C.void, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
         >
           <PixelIcon name="note" size={12} />{rosterBandIds.length}/{maxRosterSize}{rosterFull ? ' · FULL' : ''}
         </button>
 
-        {/* Filter segmented */}
-        <div style={{ display: 'flex', gap: '3px', background: C.bg2, border: `2px solid ${C.void}`, boxShadow: `inset 1px 1px 0 0 ${C.edge}`, padding: '2px', flexShrink: 0 }}>
+        {/* Filter segmented (frame drawn as inset rings so the 36px segments fill it) */}
+        <div style={{ display: 'flex', gap: '3px', background: C.bg2, boxShadow: `inset 0 0 0 2px ${C.void}, inset 3px 3px 0 0 ${C.edge}`, flexShrink: 0 }}>
           {filterTabs.map((tab) => segBtn(filter === tab.id, () => setFilter(tab.id),
-            <>{tab.label} <span style={{ opacity: 0.75, fontSize: '10px' }}>{tab.count}</span></>, tab.id))}
+            <>{tab.label} <span style={{ opacity: 0.75, fontSize: '11px' }}>{tab.count}</span></>, tab.id))}
         </div>
 
         <div style={{ flex: 1 }} />
 
         {/* Sort segmented */}
-        <span className="snes-pixel" style={{ fontSize: '9px', color: C.mute, letterSpacing: 0, flexShrink: 0 }}>SORT</span>
-        <div style={{ display: 'flex', gap: '3px', background: C.bg2, border: `2px solid ${C.void}`, boxShadow: `inset 1px 1px 0 0 ${C.edge}`, padding: '2px', flexShrink: 0 }}>
+        <span className="snes-pixel" style={{ fontSize: '11px', color: C.mute, letterSpacing: 0, flexShrink: 0 }}>SORT</span>
+        <div style={{ display: 'flex', gap: '3px', background: C.bg2, boxShadow: `inset 0 0 0 2px ${C.void}, inset 3px 3px 0 0 ${C.edge}`, flexShrink: 0 }}>
           {SORTS.map((s) => segBtn(sort === s.id, () => setSort(s.id), s.label, s.id, C.gold))}
         </div>
       </div>
@@ -253,12 +255,13 @@ export const BandsView: React.FC = () => {
               return (
                 <div
                   key={band.id}
+                  className="snes-panel"
                   onClick={() => { setDetailId(band.id); haptics.light(); }}
                   style={{
-                    backgroundColor: C.bg,
-                    borderTop: `2px solid ${C.void}`, borderRight: `2px solid ${C.void}`, borderBottom: `2px solid ${C.void}`,
-                    borderLeft: `4px solid ${isInRoster ? C.green : C.void}`,
-                    boxShadow: `inset 2px 2px 0 0 ${C.edge}, inset -2px -2px 0 0 ${C.void}`,
+                    // The skin owns the card (paper / zine / print); only the
+                    // signed-to-roster green left edge is layered on top.
+                    borderLeftWidth: '4px',
+                    ...(isInRoster ? { borderLeftColor: C.green } : {}),
                     padding: '8px 8px 8px 10px', cursor: 'pointer',
                     display: 'flex', gap: '8px', alignItems: 'center', minWidth: 0,
                   }}
@@ -267,23 +270,23 @@ export const BandsView: React.FC = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
                       <BandLogo band={band} variant="card" style={{ color: C.ink }} />
                       {newIds.has(band.id) && (
-                        <span className="snes-pixel" style={{ flexShrink: 0, padding: '1px 4px', background: C.bg2, border: `2px solid ${C.gold}`, color: C.gold, fontSize: '9px', letterSpacing: 0 }}>NEW</span>
+                        <span className="snes-pixel" style={{ flexShrink: 0, padding: '0 4px', background: C.bg2, border: `2px solid ${C.gold}`, color: C.gold, fontSize: '11px', letterSpacing: 0 }}>NEW</span>
                       )}
                       {band.isRealArtist && (
-                        <span className="snes-pixel" style={{ flexShrink: 0, padding: '1px 4px', background: C.bg2, border: `2px solid ${C.magenta}`, color: C.magenta, fontSize: '9px', letterSpacing: 0 }}>REAL</span>
+                        <span className="snes-pixel" style={{ flexShrink: 0, padding: '0 4px', background: C.bg2, border: `2px solid ${C.magenta}`, color: C.magenta, fontSize: '11px', letterSpacing: 0 }}>REAL</span>
                       )}
                     </div>
                     <div style={{ fontFamily: SANS, fontSize: '11px', color: C.dim, margin: '2px 0 0', display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       <span style={{ flexShrink: 0 }}>{titleCase(band.genre)}</span>
                       {fb && (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: fb.color, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: fb.color, flexShrink: 0 }} />
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: C.ink, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: fb.color, boxShadow: `0 0 0 1px ${C.void}`, flexShrink: 0 }} />
                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{fb.name}</span>
                         </span>
                       )}
                     </div>
                     <div style={{ display: 'flex', gap: '12px', marginTop: '4px', fontFamily: SANS }}>
-                      <span title="Popularity" style={{ fontSize: '12px', fontWeight: 700, color: C.magenta, display: 'inline-flex', alignItems: 'center', gap: '3px' }}><PixelIcon name="fame" size={11} />{band.popularity}</span>
+                      <span title="Popularity" style={{ fontSize: '12px', fontWeight: 700, color: C.ink, display: 'inline-flex', alignItems: 'center', gap: '3px' }}><PixelIcon name="fame" size={11} style={{ color: C.magenta }} />{band.popularity}</span>
                       <span title="Energy" style={{ fontSize: '12px', fontWeight: 700, color: C.gold, display: 'inline-flex', alignItems: 'center', gap: '3px' }}><PixelIcon name="energy" size={11} />{band.energy}</span>
                       <span title="Authenticity" style={{ fontSize: '12px', fontWeight: 700, color: C.green, display: 'inline-flex', alignItems: 'center', gap: '3px' }}><PixelIcon name="sparkle" size={11} />{band.authenticity}</span>
                     </div>
@@ -317,7 +320,7 @@ export const BandsView: React.FC = () => {
                       cursor: lockedOut ? 'not-allowed' : 'pointer',
                     }}
                   >
-                    {isInRoster ? <Check size={18} /> : <UserPlus size={18} />}
+                    {isInRoster ? <PixelIcon name="check" size={16} /> : <UserPlus size={18} />}
                   </button>
                 </div>
               );
@@ -325,11 +328,11 @@ export const BandsView: React.FC = () => {
 
             {lockedTeasers.length > 0 && (
               <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '8px', margin: '8px 2px 2px' }}>
-                <span className="snes-pixel" style={{ fontSize: '9px', color: C.mute, letterSpacing: 0, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                  <Lock size={11} /> Locked · {lockedCount}
+                <span className="snes-pixel" style={{ fontSize: '11px', color: C.mute, letterSpacing: 0, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <PixelIcon name="lock" size={11} /> Locked · {lockedCount}
                 </span>
                 <span style={{ flex: 1, height: '2px', background: C.line }} />
-                <span className="snes-pixel" style={{ fontSize: '9px', color: C.mute, letterSpacing: 0 }}>keep playing to unlock</span>
+                <span className="snes-pixel" style={{ fontSize: '11px', color: C.mute, letterSpacing: 0 }}>keep playing to unlock</span>
               </div>
             )}
 
@@ -347,14 +350,14 @@ export const BandsView: React.FC = () => {
                   }}
                 >
                   <div className="snes-panel-inset" style={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', width: '36px', height: '36px', color: C.mute }}>
-                    <Lock size={16} />
+                    <PixelIcon name="lock" size={16} />
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       {/* The parody NAME is the tease — it's what makes you want the
                           unlock. Logo, stats, and bio stay hidden until it's earned. */}
                       <h3 style={{ fontFamily: SANS, fontWeight: 800, fontSize: '14px', color: C.dim, margin: 0, lineHeight: 1.2, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{band.name}</h3>
-                      <span className="snes-pixel" style={{ flexShrink: 0, fontSize: '9px', color: C.mute, letterSpacing: 0 }}>{titleCase(band.genre)}</span>
+                      <span className="snes-pixel" style={{ flexShrink: 0, fontSize: '11px', color: C.mute, letterSpacing: 0 }}>{titleCase(band.genre)}</span>
                     </div>
                     <div style={{ fontFamily: SANS, fontSize: '11px', color: C.dim, margin: '3px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {lock.hint}
@@ -364,7 +367,7 @@ export const BandsView: React.FC = () => {
                         <div className="snes-progress" style={{ flex: 1 }}>
                           <div className="snes-progress__fill" style={{ width: `${pct}%`, background: C.gold }} />
                         </div>
-                        <span className="snes-pixel" style={{ fontSize: '9px', color: C.mute, letterSpacing: 0, flexShrink: 0 }}>
+                        <span className="snes-pixel" style={{ fontSize: '11px', color: C.mute, letterSpacing: 0, flexShrink: 0 }}>
                           {fmtN(Math.min(pr.current, pr.target))}/{fmtN(pr.target)}
                         </span>
                       </div>
@@ -389,8 +392,22 @@ export const BandsView: React.FC = () => {
           .getBandRelationships(detailBand.id)
           .filter((r) => Math.abs(r.relationship) >= 30)
           .sort((a, b) => Math.abs(b.relationship) - Math.abs(a.relationship));
+        // Sign/Drop is the sheet's primary CTA — pinned in the footer so it never
+        // sits below the fold on the short landscape screen.
+        const rosterCta = (
+          <button
+            onClick={() => { if (isInRoster) handleRemove(detailBand.id); else handleAdd(detailBand.id); }}
+            disabled={lockedOut}
+            className={`snes-btn snes-pixel ${isInRoster ? 'snes-btn--danger' : lockedOut ? 'snes-btn--ghost' : 'snes-btn--green'}`}
+            style={{ width: '100%', minHeight: '44px', padding: '8px 12px', fontSize: '12px', letterSpacing: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: lockedOut ? 'not-allowed' : 'pointer' }}
+          >
+            {isInRoster ? <><PixelIcon name="check" size={14} /> Drop from roster</> : <><UserPlus size={16} /> {lockedOut ? 'Roster full — drop one first' : 'Sign to roster'}</>}
+          </button>
+        );
         return (
-          <SnesModal onClose={() => setDetailId(null)} ariaLabel={detailBand.name} maxWidth={460}>
+          // Title is the plain name: a BandLogo in the h2 would inherit the skin's
+          // title font/shadow. The lockup stays the hero at the top of the body.
+          <SnesModal onClose={() => setDetailId(null)} ariaLabel={detailBand.name} title={detailBand.name} maxWidth={460} footer={rosterCta}>
             <BandLogo band={detailBand} variant="hero" style={{ display: 'block', color: C.ink, margin: '0 0 4px' }} />
             <div style={{ fontFamily: SANS, fontSize: '13px', color: C.dim, margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <span>{titleCase(detailBand.genre)}</span>
@@ -399,16 +416,16 @@ export const BandsView: React.FC = () => {
                 const atHome = detailBand.homeCity === currentCityId;
                 return (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: atHome ? C.green : C.dim }}>
-                    <Home size={12} /> {homeName}{atHome ? ' · home turf' : ''}
+                    <PixelIcon name="home" size={12} /> {homeName}{atHome ? ' · home turf' : ''}
                   </span>
                 );
               })()}
               {fb && (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: fb.color }}>
-                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: fb.color }} />{fb.name}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: C.ink }}>
+                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: fb.color, boxShadow: `0 0 0 1px ${C.void}` }} />{fb.name}
                 </span>
               )}
-              {isInRoster && <span className="snes-pixel" style={{ fontSize: '9px', color: C.green, letterSpacing: 0, border: `2px solid ${C.green}`, padding: '2px 5px' }}>SIGNED</span>}
+              {isInRoster && <span className="snes-pixel" style={{ fontSize: '11px', color: C.green, letterSpacing: 0, border: `2px solid ${C.green}`, padding: '0 5px' }}>SIGNED</span>}
             </div>
             {TOURING_ENABLED && detailBand.homeCity && detailBand.homeCity !== currentCityId && (
               <p style={{ fontFamily: SANS, fontSize: '12px', color: C.cyan, margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -430,12 +447,12 @@ export const BandsView: React.FC = () => {
               </div>
             ))}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 16px', marginBottom: liveRels.length ? '14px' : '4px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 16px', marginBottom: liveRels.length ? '14px' : 0 }}>
               {STAT_ROWS(detailBand).map(([label, val, color]) => (
                 <div key={label}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                    <span className="snes-pixel" style={{ fontSize: '10px', color: C.dim, letterSpacing: 0 }}>{label}</span>
-                    <span className="snes-pixel" style={{ fontSize: '10px', color, letterSpacing: 0 }}>{val}</span>
+                    <span className="snes-pixel" style={{ fontSize: '11px', color: C.dim, letterSpacing: 0 }}>{label}</span>
+                    <span className="snes-pixel" style={{ fontSize: '11px', color, letterSpacing: 0 }}>{val}</span>
                   </div>
                   <div className="snes-progress"><div className="snes-progress__fill" style={{ width: `${val}%`, background: color }} /></div>
                 </div>
@@ -443,8 +460,8 @@ export const BandsView: React.FC = () => {
             </div>
 
             {liveRels.length > 0 && (
-              <div style={{ marginBottom: '14px' }}>
-                <h4 className="snes-pixel" style={{ fontSize: '9px', color: C.dim, margin: '0 0 8px', letterSpacing: 0 }}>Relationships</h4>
+              <div>
+                <h4 className="snes-pixel" style={{ fontSize: '11px', color: C.dim, margin: '0 0 8px', letterSpacing: 0 }}>Relationships</h4>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                   {liveRels.map((rel) => {
                     const friendly = rel.relationship >= 0;
@@ -461,15 +478,6 @@ export const BandsView: React.FC = () => {
                 </div>
               </div>
             )}
-
-            <button
-              onClick={() => { if (isInRoster) handleRemove(detailBand.id); else handleAdd(detailBand.id); }}
-              disabled={lockedOut}
-              className={`snes-btn snes-pixel ${isInRoster ? 'snes-btn--danger' : lockedOut ? 'snes-btn--ghost' : 'snes-btn--green'}`}
-              style={{ width: '100%', minHeight: '46px', fontSize: '10px', letterSpacing: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: lockedOut ? 'not-allowed' : 'pointer' }}
-            >
-              {isInRoster ? <><Check size={16} /> Drop from roster</> : <><UserPlus size={16} /> {lockedOut ? 'Roster full — drop one first' : 'Sign to roster'}</>}
-            </button>
           </SnesModal>
         );
       })()}
@@ -478,15 +486,15 @@ export const BandsView: React.FC = () => {
       {showSlots && (
         <SnesModal onClose={() => setShowSlots(false)} title="Roster slots" maxWidth={340}>
           {slotBreakdown.map((row) => (
-            <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', fontFamily: SANS, fontSize: '13px', color: C.dim, marginBottom: '6px' }}>
+            <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '10px', fontFamily: SANS, fontSize: '13px', color: C.dim, marginBottom: '6px' }}>
               <span>{row.label}</span>
-              <span className="snes-pixel" style={{ fontSize: '9px', letterSpacing: 0, color: row.value < 0 ? C.red : row.label === 'Base' ? C.dim : C.green }}>
+              <span className="snes-pixel" style={{ fontSize: '11px', letterSpacing: 0, color: row.value < 0 ? C.red : row.label === 'Base' ? C.dim : C.green }}>
                 {row.label === 'Base' ? row.value : `${row.value > 0 ? '+' : ''}${row.value}`}
               </span>
             </div>
           ))}
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', paddingTop: '8px', marginTop: '4px', borderTop: `2px solid ${C.line}` }}>
-            <span className="snes-pixel" style={{ fontSize: '9px', letterSpacing: 0, color: C.ink }}>Total</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '10px', paddingTop: '8px', marginTop: '4px', borderTop: `2px solid ${C.line}` }}>
+            <span className="snes-pixel" style={{ fontSize: '11px', letterSpacing: 0, color: C.ink }}>Total</span>
             <span className="snes-pixel" style={{ fontSize: '11px', letterSpacing: 0, color: C.gold }}>{maxRosterSize}</span>
           </div>
           {!atSlotCeiling && (
@@ -494,9 +502,9 @@ export const BandsView: React.FC = () => {
               onClick={handleHireManager}
               disabled={!canAffordManager}
               className={`snes-btn snes-pixel ${canAffordManager ? 'snes-btn--gold' : 'snes-btn--ghost'}`}
-              style={{ width: '100%', marginTop: '14px', minHeight: '44px', fontSize: '9px', letterSpacing: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: canAffordManager ? 'pointer' : 'not-allowed' }}
+              style={{ width: '100%', marginTop: '14px', minHeight: '44px', fontSize: '11px', letterSpacing: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: canAffordManager ? 'pointer' : 'not-allowed' }}
             >
-              <Briefcase size={13} /> Hire manager · +1 slot · ${managerCost}
+              <PixelIcon name="briefcase" size={13} /> Hire manager · +1 slot · ${managerCost}
             </button>
           )}
         </SnesModal>
