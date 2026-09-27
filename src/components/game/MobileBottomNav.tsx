@@ -1,11 +1,9 @@
 import React from 'react';
-import { ChevronRight, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { PixelIcon } from '@components/ui/PixelIcon';
 import { useGameStore } from '@stores/gameStore';
 import { showPromotionSystem } from '@game/mechanics/ShowPromotionSystem';
 import { progressionPathSystem } from '@game/mechanics/ProgressionPathSystem';
-import { runManager } from '@game/mechanics/RunManager';
-import { STAKE_TIERS } from '@game/mechanics/StakesManager';
 import { haptics } from '@utils/mobile';
 import { TOURING_ENABLED } from '@/config/featureFlags';
 import { SceneIdentityMeter } from './SceneIdentityMeter';
@@ -16,26 +14,18 @@ type ViewType = "city" | "bands" | "shows" | "promotion" | "synergies" | "jobs" 
 interface MobileBottomNavProps {
   currentView: ViewType;
   onViewChange: (view: ViewType) => void;
-  onNextTurn: () => void;
 }
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   currentView,
   onViewChange,
-  onNextTurn
 }) => {
   const { 
     scheduledShows,
     showHistory,
     fans,
     reputation,
-    currentRound
   } = useGameStore();
-  // Run length context — constant per run, so reading the singleton at render is fine.
-  const maxTurns = runManager.getCurrentRun()?.config.maxTurns;
-  // Which rung of the ladder this run is being played on (null between runs).
-  const stakeTier = runManager.getCurrentRun()?.stakeTier;
-  const stake = stakeTier != null ? STAKE_TIERS[stakeTier] : null;
 
   const progressionUnlocked = progressionPathSystem.isUnlocked({
     fans,
@@ -246,8 +236,6 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             position: 'fixed',
             inset: 0,
             backgroundColor: 'rgba(8, 6, 18, 0.8)',
-            // Above the floating Next-Turn button + TURN box (both z-30) and the
-            // nav bar (z-40) so they don't punch through the dimmed menu.
             zIndex: 50
           }}
           onClick={() => setShowMoreMenu(false)}
@@ -373,7 +361,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                     )}
                   </div>
                   <span className="snes-pixel" style={{
-                    fontSize: '8px',
+                    fontSize: '11px',
                     letterSpacing: '0'
                   }}>{view.label}</span>
                 </button>
@@ -383,84 +371,6 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         </div>
       )}
 
-      {/* Floating Next Turn Button */}
-      <button
-        data-tut="next-turn"
-        className="mobile-bottom-nav__next-turn"
-        onClick={() => {
-          onNextTurn();
-          haptics.medium();
-        }}
-        style={{
-          position: 'fixed',
-          // Fixed to the viewport, so it must clear the Dynamic Island / notch,
-          // which sits on a SIDE in landscape — inset by the right safe area.
-          right: 'calc(12px + env(safe-area-inset-right))',
-          width: '48px',
-          height: '48px',
-          // Amber when nothing's booked (pairs with the no-shows confirm), pink when ready.
-          background: scheduledShows.length > 0 ? 'var(--snes-magenta)' : 'var(--snes-gold)',
-          // Glyph follows the skin's .snes-btn pairing: light on magenta (ready),
-          // dark on gold (nothing booked) — hardcoding dark failed contrast on magenta.
-          color: scheduledShows.length > 0 ? '#f7efe0' : '#1e1509',
-          borderRadius: '0',
-          border: '2px solid var(--snes-void)',
-          boxShadow: 'inset 2px 2px 0 0 rgba(255,255,255,0.45), inset -2px -2px 0 0 rgba(0,0,0,0.45), 4px 4px 0 0 var(--snes-void)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 30,
-          cursor: 'pointer',
-          transition: 'none',
-          bottom: 'calc(3rem + env(safe-area-inset-bottom) + 0.5rem)'
-        }}
-        aria-label={scheduledShows.length > 0 ? `Next turn — ${scheduledShows.length} show${scheduledShows.length > 1 ? 's' : ''} booked` : 'Next turn — no shows booked'}
-      >
-        <ChevronRight size={20} />
-        {scheduledShows.length > 0 && (
-          <span
-            aria-hidden
-            className="snes-pixel"
-            style={{
-              position: 'absolute', top: '-6px', left: '-6px', minWidth: '18px', height: '18px',
-              padding: '0 3px', background: 'var(--snes-green)', color: '#f7efe0', border: '2px solid var(--snes-void)',
-              fontSize: '9px',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1,
-            }}
-          >
-            {scheduledShows.length}
-          </span>
-        )}
-      </button>
-
-      {/* Turn Indicator — a .snes-chip so it morphs per skin (no inline chrome). */}
-      <div className="mobile-bottom-nav__turn-indicator snes-chip" style={{
-        position: 'fixed',
-        // Clear the Dynamic Island / notch (on a SIDE in landscape) via the left inset.
-        left: 'calc(12px + env(safe-area-inset-left))',
-        zIndex: 30,
-        bottom: 'calc(3rem + env(safe-area-inset-bottom) + 0.5rem)'
-      }}>
-        <span className="snes-pixel" style={{
-          fontSize: 'var(--t-sm)',
-          color: 'var(--snes-ink)'
-        }}>
-          <span style={{ color: 'var(--snes-ink-dim)' }}>TURN </span>
-          {currentRound}{maxTurns ? `/${maxTurns}` : ''}
-          {/* The stake you're playing at, or nothing at Open Mic. You could pick
-              Pay to Play (or Climb into it), and once in the run NOTHING said so —
-              the rent bump just read as "rooms feel pricier". A stake is a bet;
-              the player has to be able to see what they put on the table. */}
-          {stake && stake.tier > 0 && (
-            <span
-              title={stake.blurb}
-              style={{ color: stake.tier >= 3 ? 'var(--snes-red)' : stake.tier === 2 ? 'var(--snes-magenta)' : 'var(--snes-gold)' }}
-            >
-              {' · '}{stake.name}
-            </span>
-          )}
-        </span>
-      </div>
     </>
   );
 };

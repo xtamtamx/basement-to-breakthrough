@@ -103,8 +103,8 @@ export const PromotionView: React.FC<PromotionViewProps> = ({ onNavigate }) => {
     }}>
       {/* Header */}
       <div className="snes-bar snes-bar--top" style={{
-        padding: '10px 14px',
-        paddingTop: 'calc(10px + env(safe-area-inset-top))',
+        padding: '6px 12px',
+        paddingTop: 'calc(6px + env(safe-area-inset-top))',
         flexShrink: 0,
         display: 'flex',
         alignItems: 'center',
@@ -113,14 +113,14 @@ export const PromotionView: React.FC<PromotionViewProps> = ({ onNavigate }) => {
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
           <Megaphone size={18} color="var(--snes-magenta)" />
-          <div style={{ minWidth: 0 }}>
+          <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
             <h2 className="snes-pixel" style={{
               fontSize: '12px',
               color: 'var(--snes-ink)',
               margin: 0,
               letterSpacing: 0
             }}>Promote</h2>
-            <p style={{ fontSize: '11px', color: 'var(--snes-ink-dim)', margin: '3px 0 0' }}>
+            <p style={{ fontSize: '11px', color: 'var(--snes-ink-dim)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               Get butts in the door before showtime
             </p>
           </div>
@@ -153,7 +153,7 @@ export const PromotionView: React.FC<PromotionViewProps> = ({ onNavigate }) => {
         flex: 1,
         overflowY: 'auto',
         padding: '12px',
-        paddingBottom: 'calc(88px + env(safe-area-inset-bottom))'
+        paddingBottom: 'calc(var(--nav-h, 42px) + 8px + env(safe-area-inset-bottom))'
       }}>
         {scheduledShows.length === 0 ? (
           <div className="snes-panel" style={{

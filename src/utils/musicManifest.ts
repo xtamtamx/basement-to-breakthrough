@@ -21,7 +21,7 @@ export interface ComposedTrack {
   loopEnd: number;
   /** Tempo, for the synthetic beat clock that drives beat-synced visuals. */
   bpm: number;
-  /** Per-track trim into the shared music gain (levels matched at render, so ~1). */
+  /** Per-track trim into the shared music gain, matched near -14.5 LUFS. */
   gain: number;
   /** Display credit — the score is part of the fiction. */
   title: string;
@@ -32,7 +32,7 @@ export const COMPOSED_TRACKS: Record<MusicTrackType, ComposedTrack> = {
     src: "/assets/music/basement-light.m4a",
     loopEnd: 41.739138,
     bpm: 92,
-    gain: 0.9,
+    gain: 0.65,
     title: "Basement Light",
   },
   chill: {
@@ -46,14 +46,14 @@ export const COMPOSED_TRACKS: Record<MusicTrackType, ComposedTrack> = {
     src: "/assets/music/load-in.m4a",
     loopEnd: 25.263152,
     bpm: 152,
-    gain: 1.0,
+    gain: 0.65,
     title: "Load-In at Eight",
   },
   festival: {
     src: "/assets/music/big-stage.m4a",
     loopEnd: 30.47619,
     bpm: 126,
-    gain: 1.0,
+    gain: 0.85,
     title: "The Big Stage",
   },
 };

@@ -76,6 +76,13 @@ export const RunModeSelector: React.FC<RunModeSelectorProps> = ({ onSelect, onCl
   // the selector re-mounts every run, and always dropping back to Open Mic made
   // players re-pick their stake or silently burn a run at the wrong tier.
   const [tiers, setTiers] = useState<Record<string, number>>({});
+  const [selectedModeId, setSelectedModeId] = useState(
+    () => configs.find((config) => isModeUnlocked(config.id))?.id ?? configs[0]?.id,
+  );
+  const selectedConfig = configs.find((config) => config.id === selectedModeId);
+  const selectedTier = selectedConfig
+    ? tiers[selectedConfig.id] ?? stakesManager.getUnlockedTier(selectedConfig.id)
+    : 0;
 
   const pick = (config: RunConfig, tier: number) => {
     haptics.success();
@@ -83,7 +90,22 @@ export const RunModeSelector: React.FC<RunModeSelectorProps> = ({ onSelect, onCl
   };
 
   return (
-    <SnesModal title="Pick Your Run" ariaLabel="Choose a run mode" maxWidth={480} onClose={onClose}>
+    <SnesModal
+      title="Pick Your Run"
+      ariaLabel="Choose a run mode"
+      maxWidth={600}
+      onClose={onClose}
+      footer={selectedConfig && (
+        <button
+          type="button"
+          className="snes-btn"
+          style={{ width: "100%", minHeight: "44px" }}
+          onClick={() => pick(selectedConfig, selectedTier)}
+        >
+          <PixelIcon name="play" size={12} /> Play {selectedConfig.name} · {STAKE_TIERS[selectedTier].name}
+        </button>
+      )}
+    >
       <p style={{ fontSize: "11px", color: "var(--snes-ink-dim)", margin: 0 }}>
         Win a run to unlock the next mode. Win a stake to unlock the next, harder one.
       </p>
@@ -145,6 +167,15 @@ export const RunModeSelector: React.FC<RunModeSelectorProps> = ({ onSelect, onCl
                 <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
                   <span style={{ lineHeight: 1, color: accent, display: "flex" }}><PixelIcon name={MODE_ICON[config.id] ?? "guitar"} size={18} /></span>
                   <h3 className="snes-pixel" style={{ fontSize: "11px", color: "var(--snes-ink)", margin: 0, letterSpacing: 0 }}>{config.name}</h3>
+                  <button
+                    type="button"
+                    className="snes-btn snes-btn--ghost"
+                    aria-pressed={selectedModeId === config.id}
+                    onClick={() => { setSelectedModeId(config.id); haptics.light(); }}
+                    style={{ marginLeft: "auto", padding: "6px 10px", minHeight: "44px", fontSize: "11px" }}
+                  >
+                    {selectedModeId === config.id ? "Selected" : "Choose"}
+                  </button>
                 </div>
                 <p style={{ fontSize: "12px", color: "var(--snes-ink-dim)", margin: "0 0 8px", lineHeight: 1.4, fontStyle: "italic" }}>{config.description}</p>
 
@@ -191,7 +222,7 @@ export const RunModeSelector: React.FC<RunModeSelectorProps> = ({ onSelect, onCl
                         <button
                           key={s.tier}
                           disabled={!unlocked}
-                          onClick={() => { setTiers((t) => ({ ...t, [config.id]: s.tier })); haptics.light(); }}
+                          onClick={() => { setTiers((t) => ({ ...t, [config.id]: s.tier })); setSelectedModeId(config.id); haptics.light(); }}
                           title={unlocked ? s.blurb : `${s.name} — locked. Win the previous stake on this mode to unlock it.`}
                           aria-label={unlocked ? s.name : `${s.name}, locked. Win the previous stake to unlock.`}
                           className="snes-pixel"
@@ -225,13 +256,6 @@ export const RunModeSelector: React.FC<RunModeSelectorProps> = ({ onSelect, onCl
                       ))}
                     </div>
                   )}
-                  <button
-                    onClick={() => pick(config, tier)}
-                    className="snes-btn snes-pixel"
-                    style={{ width: "100%", minHeight: "44px", fontSize: "11px", cursor: "pointer", color: "#f7efe0", backgroundColor: accent, borderColor: accent, display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
-                  >
-                    <PixelIcon name="play" size={12} /> Play — {stake.name}
-                  </button>
                 </div>
               </div>
             );

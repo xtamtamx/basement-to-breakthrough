@@ -454,31 +454,33 @@ export const ShowBuilderView: React.FC = () => {
     }}>
       {/* Header */}
       <div className="snes-bar snes-bar--top" style={{
-        padding: 'calc(8px + env(safe-area-inset-top)) 14px 8px',
+        padding: '6px 12px',
         flexShrink: 0,
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
         gap: '10px'
       }}>
-        <div style={{ minWidth: 0 }}>
+        <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: '12px' }}>
           <h2 className="snes-pixel" style={{
             fontSize: '12px',
             color: 'var(--snes-magenta)',
             margin: 0,
             letterSpacing: 0,
           }}>Book a Show</h2>
-          <p style={{
+          <span style={{
             fontSize: '11px',
             color: 'var(--snes-ink-dim)',
-            margin: '4px 0 0'
-          }}>Lineup, venue, price — make it a night.</p>
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap'
+          }}>Lineup, venue, price — make it a night.</span>
         </div>
       </div>
 
       {/* Content — landscape two-pane: build inputs scroll on the LEFT; the live
           payoff + Book stay pinned on the RIGHT, always in view while you pick. */}
-      <div style={{ flex: 1, display: 'flex', gap: '12px', minHeight: 0, padding: '12px', paddingBottom: 'calc(4rem + env(safe-area-inset-bottom))' }}>
+      <div style={{ flex: 1, display: 'flex', gap: '12px', minHeight: 0, padding: '12px', paddingBottom: 'calc(var(--nav-h, 42px) + 8px + env(safe-area-inset-bottom))' }}>
         <div style={{ flex: '1.5 1 0', overflowY: 'auto', minWidth: 0, paddingRight: '2px' }}>
         {/* Upcoming shows — what's booked and when it plays (reactive countdown). */}
         {scheduledShows.filter((s) => s.status === 'SCHEDULED').length > 0 && (
@@ -1304,7 +1306,8 @@ export const ShowBuilderView: React.FC = () => {
         </div>{/* end LEFT pane */}
 
         {/* RIGHT pane — the night at a glance + Book, pinned in view */}
-        <div style={{ flex: '1 1 0', overflowY: 'auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div style={{ flex: '1 1 0', overflow: 'hidden', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {/* Booking-capacity ramp — how many shows you can have cooking at once.
               Starts at 1 (new promoter) and unlocks more slots as your scene grows. */}
           <div className="snes-panel-inset" style={{ padding: '8px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
@@ -1415,6 +1418,8 @@ export const ShowBuilderView: React.FC = () => {
           </div>
         )}
 
+          </div>
+
         {/* Book Show Button */}
         <button
           onClick={handleBookShow}
@@ -1425,8 +1430,10 @@ export const ShowBuilderView: React.FC = () => {
             padding: '16px',
             fontSize: '12px',
             minHeight: '44px',
-            /* disabled state sits on the void wall — needs the on-void token */
-            color: canBook ? '#f7efe0' : 'var(--skin-on-void-dim, var(--snes-ink-mute))'
+            flexShrink: 0,
+            opacity: 1,
+            backgroundColor: canBook ? undefined : 'var(--snes-bg-2)',
+            color: canBook ? '#f7efe0' : 'var(--snes-ink-dim)'
           }}
         >
           <Calendar size={20} />

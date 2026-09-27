@@ -203,7 +203,7 @@
   box-shadow: inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void);
   border-radius: 0;
   padding: 16px;
-  max-height: 84vh;
+  max-height: 100%;
   /* Flex column so the header (and optional footer) stay PINNED while only the
      body scrolls — on the short landscape screen the title/close and the primary
      CTA must never scroll out of reach. */
@@ -238,6 +238,20 @@
   box-shadow: inset 1px 1px 0 var(--snes-edge-lt); border-radius: 0; cursor: pointer;
   transition: transform 0.04s steps(1); }
 .snes-hud-btn:active { transform: translate(1px, 1px); }
+
+.game-hud__center { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 6px; color: var(--snes-magenta); font-size: var(--t-sm); }
+.game-hud__city { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 120px; }
+.game-hud__city-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-hud__turn { min-width: 0; max-width: 180px; overflow: hidden; white-space: nowrap; font-size: var(--t-sm); }
+.game-hud__stake { color: var(--snes-magenta); }
+.game-hud__next { position: relative; height: 40px; min-width: 116px; flex: 0 0 auto; padding: 0 10px; white-space: nowrap; font-size: var(--t-sm); }
+.game-hud__show-count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; display: grid; place-items: center; padding: 0 3px; background: var(--snes-green); color: #fff; border: 2px solid var(--snes-void); font-size: var(--t-xs); }
+
+@media (max-width: 950px) {
+  .game-hud__city-name { display: none; }
+  .game-hud__city { flex: 0 0 auto; }
+  .game-hud__turn { max-width: 150px; }
+}
 
 /* Chunky stepped progress bar. */
 .snes-progress {
@@ -340,8 +354,3 @@ input[type='range'].snes-slider::-moz-range-thumb { width: 22px; height: 22px; b
 }
 
 /* --- Press feedback ------------------------------------------------------ */
-/* The floating next-turn FAB used JS onMouseDown handlers that don't fire on
-   touch (the primary platform). A CSS :active depress works everywhere. */
-.mobile-bottom-nav__next-turn:active {
-  transform: scale(0.92);
-}

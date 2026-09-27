@@ -12,8 +12,7 @@ import { ACTIVE_MODES } from '@game/mechanics/modeUnlocks';
 import { useGameStore } from '@stores/gameStore';
 
 // The title screen has its own authored theme now — "Basement Light", composed
-// for the diorama (scripts/composeMusic.py) — at every career tier. The BPM
-// feeds the drummer's self-clock when audio is suspended (iOS pre-gesture).
+// for the diorama (scripts/composeMusic.py) — at every career tier.
 const TITLE_TRACK: Record<string, 'title'> = {
   basement: 'title', dive: 'title', theater: 'title', festival: 'title',
 };
@@ -114,8 +113,6 @@ export const PixelArtMainMenu: React.FC<PixelArtMainMenuProps> = ({
   onStartGame, onContinueGame, onSettings, onUpgrades, hasSavedGame = false,
 }) => {
   const [revealed, setRevealed] = useState(false);
-  // The logo holds as a "touch to start" splash; the first touch IS the gesture that
-  // unlocks iOS audio, so the theme music kicks in exactly when the show reveals.
   const [started, setStarted] = useState(false);
   const tier = getTitleTier();
   const titleTrack = TITLE_TRACK[tier.id] ?? 'title';
@@ -155,6 +152,10 @@ export const PixelArtMainMenu: React.FC<PixelArtMainMenuProps> = ({
     try { gameAudio.resume(); gameAudio.startBackgroundMusic(titleTrack); } catch { /* audio optional */ }
   };
 
+  useEffect(() => {
+    if (started) gameAudio.preloadTrack('chill');
+  }, [started]);
+
   // Drummer layers — the kit is planted; only these animate on the beat.
   const drumBodyRef = useRef<HTMLImageElement>(null);
   const drumSticksRef = useRef<HTMLImageElement>(null);
@@ -174,12 +175,11 @@ export const PixelArtMainMenu: React.FC<PixelArtMainMenuProps> = ({
   // Title theme bed + the drummer playing IN TIME with it. The kit stays still;
   // sticks tap and each drum (kick/snare/hat) reacts on its own hit. Driven by
   // gameAudio's beat events when the music sounds; a self-clock at the track BPM
-  // keeps the drummer alive when the AudioContext is still suspended (iOS, pre-gesture).
+  // keeps the drummer alive before the first tap.
   useEffect(() => {
     const reduce = typeof window !== 'undefined'
       && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    // play the theme bed (sounds once audio unlocks; no-op if audio is disabled)
-    gameAudio.startBackgroundMusic(titleTrack);
+    gameAudio.preloadTrack(titleTrack);
     if (reduce) return; // honor reduced-motion: no drummer animation
 
     const restart = (el: HTMLElement | null) => {
@@ -629,7 +629,7 @@ export const PixelArtMainMenu: React.FC<PixelArtMainMenuProps> = ({
           transition: transform .7s cubic-bezier(.2,1.3,.4,1) .2s, opacity .5s ease .2s; }
         [data-revealed="true"] .ticket { transform: translateY(0) rotate(-1.4deg); opacity: 1; }
         /* full size as the splash focal; smaller in the title so the band shows behind it */
-        .hero-col .ticket { transform-origin: top center; transform: translateY(-16px) rotate(-1.4deg) scale(.62); }
+        .hero-col .ticket { transform-origin: top center; transform: translateY(-16px) rotate(-1.4deg) scale(.62); margin-bottom: -54px; }
         [data-revealed="true"] .hero-col .ticket { transform: translateY(0) rotate(-1.4deg) scale(.62); }
         .ticket::before { content: ""; position: absolute; inset: 4px; border: 1px solid #13384f; border-radius: 4px; pointer-events: none; }
         .t-main { display: flex; flex-direction: column; align-items: center; gap: clamp(2px,.6vh,5px);

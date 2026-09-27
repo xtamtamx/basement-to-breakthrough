@@ -32,6 +32,7 @@ import {
 } from './townAtlas';
 import { GENERATED_SPRITES } from './generatedAtlas';
 import { MapFXLayer, type SurgePoint } from '@components/effects/MapFXLayer';
+import { PixelIcon } from '@components/ui/PixelIcon';
 import { MapCompositor } from '@components/effects/MapCompositor';
 import { useFxQuality } from '@utils/fxQuality';
 import { getCityShops, CityShop, ShopKind } from '@game/world/cityShops';
@@ -78,7 +79,7 @@ const STREET_H = [4, 17, ROAD_Y, 39]; // gaps: 13 · 10 · 12 · 7
 
 const ZOOM_MIN = 1.3;
 const ZOOM_MAX = 5;
-const ZOOM_DEFAULT = 2.4;
+const ZOOM_DEFAULT = 1.5;
 const SPR = 0.6; // sprite draw-scale into the world
 
 const roadColSet = new Set<number>();
@@ -1391,8 +1392,7 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
     [size.w, size.h],
   );
 
-  // Frame between the player's venues and the square so buildings are in view.
-  useEffect(() => {
+  const recenterMap = useCallback(() => {
     if (size.w === 0) return;
     const z = zoomRef.current;
     const vs = plan.buildings.filter((b) => b.venue);
@@ -1405,6 +1405,8 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
     }
     cameraRef.current = clampCamera(cxTile * TILE * z - size.w / 2, cyTile * TILE * z - size.h / 2);
   }, [size.w, size.h, clampCamera, plan]);
+
+  useEffect(() => { recenterMap(); }, [recenterMap]);
 
   const zoomAt = useCallback(
     (sx: number, sy: number, factor: number) => {
@@ -1823,10 +1825,7 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
   }, [render]);
 
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  const zoomBtn: React.CSSProperties = {
-    width: 32, height: 32, borderRadius: 8, border: '1px solid #374151', background: 'rgba(17,24,39,0.9)',
-    color: '#fff', fontSize: 18, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-  };
+  const zoomBtn: React.CSSProperties = { width: 40, minWidth: 40, height: 40, padding: 0, fontSize: 20 };
 
   return (
     <div ref={containerRef} style={{ width: '100%', height: '100%', overflow: 'hidden', position: 'relative' }}>
@@ -1863,8 +1862,9 @@ export const PixelCityMap: React.FC<PixelCityMapProps> = ({ onDistrictClick, onV
         }}
       />
       <div style={{ position: 'absolute', right: 10, top: 10, display: 'flex', flexDirection: 'column', gap: 6, zIndex: 5 }}>
-        <button style={zoomBtn} aria-label="Zoom in" onClick={() => { zoomAt(size.w / 2, size.h / 2, 1.3); haptics.light(); }}>+</button>
-        <button style={zoomBtn} aria-label="Zoom out" onClick={() => { zoomAt(size.w / 2, size.h / 2, 1 / 1.3); haptics.light(); }}>−</button>
+        <button type="button" className="snes-hud-btn" style={zoomBtn} aria-label="Zoom in" onClick={() => { zoomAt(size.w / 2, size.h / 2, 1.3); haptics.light(); }}>+</button>
+        <button type="button" className="snes-hud-btn" style={zoomBtn} aria-label="Zoom out" onClick={() => { zoomAt(size.w / 2, size.h / 2, 1 / 1.3); haptics.light(); }}>−</button>
+        <button type="button" className="snes-hud-btn" style={zoomBtn} aria-label="Recenter map" onClick={() => { recenterMap(); haptics.light(); }}><PixelIcon name="pin" size={15} /></button>
       </div>
     </div>
   );

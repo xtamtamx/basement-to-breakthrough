@@ -101,6 +101,7 @@ function App() {
     // with no end screen.
     const hasSavedGame =
       safeStorage.getItem("diy-indie-empire-storage") !== null &&
+      useGameStore.getState().phase !== GamePhase.MENU &&
       useGameStore.getState().phase !== GamePhase.GAME_OVER;
     return (
       <ColorblindProvider initialMode={savedColorblindMode}>

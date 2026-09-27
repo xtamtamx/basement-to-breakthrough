@@ -58,7 +58,7 @@ export const MetaProgressionShop: React.FC<MetaProgressionShopProps> = ({
       <p
         className="snes-pixel"
         style={{
-          fontSize: '10px',
+          fontSize: '11px',
           color: 'var(--snes-ink-dim)',
           margin: '0 0 12px',
         }}

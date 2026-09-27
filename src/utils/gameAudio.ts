@@ -74,7 +74,11 @@ class GameAudioManager {
   // begins only after its buffer decodes, and any failure leaves the synth
   // playing exactly as the game always sounded.
   private composedBuffers = new Map<MusicTrackType, AudioBuffer>();
+  private composedLoads = new Map<MusicTrackType, Promise<AudioBuffer | null>>();
   private composedSource: AudioBufferSourceNode | null = null;
+  private composedSourceType: MusicTrackType | null = null;
+  private composedTrim: GainNode | null = null;
+  private composedSources = new Set<AudioBufferSourceNode>();
   private composedBeatTimer: NodeJS.Timeout | null = null;
   // Guards every async continuation: bumped on start/stop/switch, so a decode
   // finishing after the player changed tracks cannot start a stale loop.
@@ -231,38 +235,63 @@ class GameAudioManager {
       return;
     }
 
-    // Otherwise the synth carries the room while the track decodes — and keeps
-    // carrying it if the decode fails (offline-first: the file is bundled, so
-    // failure here means decode, not network).
-    this.startProceduralMusic(type);
+    const fallbackTimer = type === "title" ? setTimeout(() => {
+      if (generation === this.musicGeneration && this.isPlayingMusic && !this.composedSource) {
+        this.startProceduralMusic(type);
+      }
+    }, 350) : null;
+    if (type !== "title") this.startProceduralMusic(type);
     this.loadComposedBuffer(type)
       .then((buffer) => {
-        if (!buffer || generation !== this.musicGeneration || !this.isPlayingMusic) return;
+        if (fallbackTimer) clearTimeout(fallbackTimer);
+        if (generation !== this.musicGeneration || !this.isPlayingMusic) return;
+        if (!buffer) {
+          if (type === "title" && !this.musicScheduler) this.startProceduralMusic(type);
+          return;
+        }
         this.stopProceduralVoices();
         this.playComposedBuffer(type, buffer);
       })
       .catch(() => {
-        /* synth already playing — the fallback IS the old behaviour */
+        if (fallbackTimer) clearTimeout(fallbackTimer);
+        if (type === "title" && generation === this.musicGeneration && this.isPlayingMusic && !this.musicScheduler) {
+          this.startProceduralMusic(type);
+        }
       });
   }
 
-  /** Fetch + decode a composed track once; cached for the rest of the session. */
-  private async loadComposedBuffer(type: MusicTrackType): Promise<AudioBuffer | null> {
-    if (!this.context) return null;
-    const meta = COMPOSED_TRACKS[type];
-    if (!meta) return null;
-    const res = await fetch(meta.src);
-    if (!res.ok) return null;
-    const bytes = await res.arrayBuffer();
-    const buffer = await this.context.decodeAudioData(bytes);
-    this.composedBuffers.set(type, buffer);
-    return buffer;
+  preloadTrack(type: MusicTrackType) {
+    if (!this.enabled) return;
+    void this.loadComposedBuffer(type).catch(() => {});
   }
 
-  /** Loop an authored track sample-tight, and clock synthetic beats for visuals. */
+  private async loadComposedBuffer(type: MusicTrackType): Promise<AudioBuffer | null> {
+    if (!this.context) return null;
+    const cached = this.composedBuffers.get(type);
+    if (cached) return cached;
+    const pending = this.composedLoads.get(type);
+    if (pending) return pending;
+    const meta = COMPOSED_TRACKS[type];
+    if (!meta) return null;
+    const load = (async () => {
+      const res = await fetch(meta.src);
+      if (!res.ok) return null;
+      const bytes = await res.arrayBuffer();
+      const buffer = await this.context!.decodeAudioData(bytes);
+      this.composedBuffers.set(type, buffer);
+      return buffer;
+    })();
+    this.composedLoads.set(type, load);
+    try { return await load; }
+    finally { this.composedLoads.delete(type); }
+  }
+
   private playComposedBuffer(type: MusicTrackType, buffer: AudioBuffer) {
     if (!this.context || !this.musicGainNode) return;
     const meta = COMPOSED_TRACKS[type];
+    const now = this.context.currentTime;
+    const previousSource = this.composedSource;
+    const previousTrim = this.composedTrim;
     const src = this.context.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
@@ -270,42 +299,58 @@ class GameAudioManager {
     // Loop the MUSICAL length, not the decoded length — AAC may pad the tail.
     src.loopEnd = Math.min(meta.loopEnd, buffer.duration);
     const trim = this.context.createGain();
-    trim.gain.value = meta.gain;
+    trim.gain.setValueAtTime(previousSource ? 0 : meta.gain, now);
+    if (previousSource) {
+      trim.gain.linearRampToValueAtTime(meta.gain, now + 0.3);
+      if (previousTrim) {
+        previousTrim.gain.cancelScheduledValues(now);
+        previousTrim.gain.setValueAtTime(previousTrim.gain.value, now);
+        previousTrim.gain.linearRampToValueAtTime(0, now + 0.3);
+      }
+      previousSource.stop(now + 0.32);
+    }
     src.connect(trim);
     trim.connect(this.musicGainNode);
     src.start();
     this.composedSource = src;
-    this.startComposedBeatClock(meta.bpm);
+    this.composedSourceType = type;
+    this.composedTrim = trim;
+    this.composedSources.add(src);
+    src.onended = () => this.composedSources.delete(src);
+    this.startComposedBeatClock(meta.bpm, now);
   }
 
   /** The title drummer & co. sync to MusicBeat events the synth used to emit per
    *  scheduled step. A file can't emit those, so clock them: kick on the
    *  quarters, snare on 2 & 4, hats on the eighths. */
-  private startComposedBeatClock(bpm: number) {
+  private startComposedBeatClock(bpm: number, startedAt: number) {
     if (this.composedBeatTimer) clearInterval(this.composedBeatTimer);
     if (!this.beatListeners.size) {
-      // Nobody watching — poll cheaply until someone is, keeping the old
-      // "zero cost when unobserved" contract.
       this.composedBeatTimer = setInterval(() => {
-        if (this.beatListeners.size && this.isPlayingMusic) {
-          this.startComposedBeatClock(bpm);
-        }
+        if (this.beatListeners.size && this.isPlayingMusic) this.startComposedBeatClock(bpm, startedAt);
       }, 500);
       return;
     }
-    const eighth = 60000 / bpm / 2;
-    let step = 0;
+    const eighth = 30 / bpm;
+    let lastStep = -1;
     this.composedBeatTimer = setInterval(() => {
-      const beat = step / 2; // in quarter notes
+      if (!this.context || !this.isPlayingMusic) return;
+      if (!this.beatListeners.size) {
+        this.startComposedBeatClock(bpm, startedAt);
+        return;
+      }
+      const step = Math.max(0, Math.floor((this.context.currentTime - startedAt) / eighth));
+      if (step === lastStep) return;
+      lastStep = step;
+      const beat = (step % 8) / 2;
       this.beatListeners.forEach((cb) =>
         cb({
           kick: beat % 1 === 0,
           snare: beat % 4 === 1 || beat % 4 === 3,
-          hat: step % 1 === 0,
+          hat: true,
         }),
       );
-      step = (step + 1) % 8;
-    }, eighth);
+    }, Math.max(16, eighth * 250));
   }
 
   /** The old live-synthesized bed — now the instant-start voice + fallback. */
@@ -455,29 +500,42 @@ class GameAudioManager {
     node.onended = () => this.musicVoices.delete(node);
   }
 
-  /** Switch the looping bed to a different track as the run heats up (chill →
-   *  intense → festival). No-op if already on that track; otherwise restarts the
-   *  scheduler on the new chord loop (a brief seam, fine for an infrequent swap). */
   setMusicTrack(type: MusicTrackType) {
     if (!this.enabled) return;
     if (this.isPlayingMusic && this.currentTrackType === type) return;
-    const wasPlaying = this.isPlayingMusic;
-    if (wasPlaying) this.stopBackgroundMusic();
-    this.startBackgroundMusic(type);
+    if (!this.isPlayingMusic || !this.composedSource) {
+      this.stopBackgroundMusic();
+      this.startBackgroundMusic(type);
+      return;
+    }
+    this.currentTrackType = type;
+    const generation = ++this.musicGeneration;
+    if (this.composedSourceType === type) return;
+    const switchToBuffer = (buffer: AudioBuffer | null) => {
+      if (generation !== this.musicGeneration || !this.isPlayingMusic) return;
+      if (buffer) {
+        this.playComposedBuffer(type, buffer);
+      } else {
+        this.stopBackgroundMusic();
+        this.startBackgroundMusic(type);
+      }
+    };
+    const cached = this.composedBuffers.get(type);
+    if (cached) switchToBuffer(cached);
+    else this.loadComposedBuffer(type).then(switchToBuffer).catch(() => switchToBuffer(null));
   }
 
   stopBackgroundMusic() {
     this.isPlayingMusic = false;
     this.musicGeneration++;
     this.stopProceduralVoices();
-    if (this.composedSource) {
-      try {
-        this.composedSource.stop();
-      } catch {
-        // already stopped
-      }
-      this.composedSource = null;
+    for (const source of this.composedSources) {
+      try { source.stop(); } catch { continue; }
     }
+    this.composedSources.clear();
+    this.composedSource = null;
+    this.composedSourceType = null;
+    this.composedTrim = null;
     if (this.composedBeatTimer) {
       clearInterval(this.composedBeatTimer);
       this.composedBeatTimer = null;

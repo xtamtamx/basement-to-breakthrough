@@ -82,15 +82,15 @@ export const DayJobView: React.FC = () => {
     }}>
       {/* Header */}
       <div className="snes-bar snes-bar--top" style={{
-        padding: '10px 14px',
-        paddingTop: 'calc(10px + env(safe-area-inset-top))',
+        padding: '6px 12px',
+        paddingTop: 'calc(6px + env(safe-area-inset-top))',
         flexShrink: 0,
         display: 'flex',
         alignItems: 'center',
         gap: '8px'
       }}>
         <Briefcase size={18} color="var(--snes-cyan)" />
-        <div style={{ minWidth: 0 }}>
+        <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
           <h2 className="snes-pixel" style={{
             fontSize: '12px',
             color: 'var(--snes-ink)',
@@ -100,7 +100,7 @@ export const DayJobView: React.FC = () => {
           <p style={{
             fontSize: '11px',
             color: 'var(--snes-ink-dim)',
-            margin: '3px 0 0',
+            margin: 0,
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap'
@@ -115,7 +115,7 @@ export const DayJobView: React.FC = () => {
         flex: 1,
         overflowY: 'auto',
         padding: '12px',
-        paddingBottom: 'calc(88px + env(safe-area-inset-bottom))'
+        paddingBottom: 'calc(var(--nav-h, 42px) + 8px + env(safe-area-inset-bottom))'
       }}>
         {/* Current Job */}
         {currentJob && (

@@ -47,6 +47,7 @@ const conditionPill = (
 
 export const SynergyView: React.FC = () => {
   const [filter, setFilter] = useState<'all' | 'discovered'>('all');
+  const [showInstincts, setShowInstincts] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null); // tap-to-reveal recipe
   // Run-scoped discovery namespace (recorded by TurnResolutionEngine.executeShow
   // as combos fire). The codex renders the UNION with the cross-run set below —
@@ -118,11 +119,11 @@ export const SynergyView: React.FC = () => {
       overflow: 'hidden'
     }}>
       {/* Header */}
-      <div className="snes-bar snes-bar--top" style={{ padding: '10px 12px', paddingTop: 'calc(10px + env(safe-area-inset-top))', flexShrink: 0 }}>
+      <div className="snes-bar snes-bar--top" style={{ padding: '6px 12px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
         <h2 className="snes-pixel" style={{ fontSize: '12px', color: 'var(--snes-magenta)', margin: 0 }}>
           Synergy Discovery
         </h2>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span className="snes-chip snes-pixel" style={{ fontSize: '11px' }}>
             <Lock size={12} color="var(--snes-ink-mute)" />
             <span style={{ color: 'var(--snes-ink-dim)' }}>{undiscoveredCount} Hidden</span>
@@ -134,12 +135,19 @@ export const SynergyView: React.FC = () => {
         </div>
       </div>
 
-      {/* Equipped instincts — the build you're piloting, pinned above the codex
-          as a horizontally scrolling strip (landscape wide-short layout). */}
-      <div style={{ padding: '10px 12px 8px', backgroundColor: 'var(--snes-bg)', borderBottom: '2px solid var(--snes-line)', flexShrink: 0 }}>
-        <h3 className="snes-pixel" style={{ fontSize: '10px', color: 'var(--snes-purple)', margin: '0 0 8px 0', textTransform: 'uppercase' }}>
-          Your Instincts · {equipped.length}/{maxSlots}
-        </h3>
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingBottom: 'calc(var(--nav-h, 42px) + 8px + env(safe-area-inset-bottom))' }}>
+      <div style={{ padding: '4px 12px', backgroundColor: 'var(--snes-bg)', borderBottom: '2px solid var(--snes-line)' }}>
+        <button
+          type="button"
+          aria-expanded={showInstincts}
+          onClick={() => setShowInstincts((open) => !open)}
+          className="snes-pixel"
+          style={{ width: '100%', minHeight: '40px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px', border: 0, background: 'transparent', color: 'var(--snes-purple)', fontSize: '11px', cursor: 'pointer' }}
+        >
+          <span>Your Instincts · {equipped.length}/{maxSlots}</span>
+          <span>{showInstincts ? 'Hide ▲' : 'Show ▼'}</span>
+        </button>
+        {showInstincts && (
         <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '2px' }}>
           {equipped.map((eq) => {
             const pill = conditionPill(eq, pillStats);
@@ -190,10 +198,11 @@ export const SynergyView: React.FC = () => {
             </div>
           ))}
         </div>
+        )}
       </div>
 
       {/* Filter Tabs */}
-      <div style={{ padding: '10px 12px', backgroundColor: 'var(--snes-bg)', borderBottom: '2px solid var(--snes-line)' }}>
+      <div style={{ padding: '6px 12px', backgroundColor: 'var(--snes-bg)', borderBottom: '2px solid var(--snes-line)' }}>
         <div style={{ display: 'flex', gap: '6px' }}>
           {([
             ['all', 'All'],
@@ -210,7 +219,7 @@ export const SynergyView: React.FC = () => {
                   fontSize: '11px',
                   textTransform: 'uppercase',
                   cursor: 'pointer',
-                  minHeight: '44px',
+                  minHeight: '40px',
                   transition: 'none',
                   ...(active ? {} : {
                     backgroundColor: 'var(--snes-bg-2)',
@@ -229,7 +238,7 @@ export const SynergyView: React.FC = () => {
       </div>
 
       {/* Content */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '12px', paddingBottom: 'calc(88px + env(safe-area-inset-bottom))' }}>
+      <div style={{ padding: '12px' }}>
         {filteredSynergies.length === 0 ? (
           <div className="snes-panel-inset" style={{ textAlign: 'center', padding: '40px 20px', margin: '8px 0' }}>
             <div style={{ marginBottom: '16px', color: 'var(--snes-magenta)' }}>
@@ -388,6 +397,7 @@ export const SynergyView: React.FC = () => {
             })}
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

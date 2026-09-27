@@ -232,7 +232,7 @@ export const BandsView: React.FC = () => {
       {/* ── Card grid: fills the wide landscape space, many bands at once ── */}
       <div style={{
         flex: 1, overflowY: 'auto',
-        padding: '10px calc(12px + env(safe-area-inset-right)) calc(4.5rem + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))',
+        padding: '10px calc(12px + env(safe-area-inset-right)) calc(var(--nav-h, 42px) + 8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))',
       }}>
         {visible.length === 0 && lockedTeasers.length === 0 ? (
           <div className="snes-panel-inset" style={{ textAlign: 'center', padding: '36px 24px', border: `2px solid ${C.gold}`, color: C.dim }}>

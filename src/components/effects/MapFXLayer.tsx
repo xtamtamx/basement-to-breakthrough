@@ -139,6 +139,7 @@ export const MapFXLayer: React.FC<MapFXLayerProps> = ({ accents, intensity = 0, 
           /* pixi-filters unavailable → additive glow only, still looks good */
         }
       }
+      if (destroyed) return;
 
       // Big-moment burst pool (confetti/sparks) — pre-allocated, recycled, capped
       // by tier. Shares the glow tex + additive blend (batches with the motes).

@@ -146,7 +146,7 @@ const STEPS: TutorialStep[] = [
     title: 'Play the night',
     body: 'Shows happen when time passes. Hit the Next Turn button to run the night and see how it went.',
     target: '[data-tut="next-turn"]',
-    placement: 'above',
+    placement: 'below',
     gate: { kind: 'tap' },
     hint: 'Tap Next Turn',
   },

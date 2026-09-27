@@ -87,7 +87,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     letterSpacing: 0,
     color: 'var(--snes-magenta)',
     marginTop: 0,
-    marginBottom: '16px',
+    marginBottom: '10px',
     display: 'flex',
     alignItems: 'center',
     gap: '8px',
@@ -99,20 +99,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     border: '2px solid var(--snes-void)',
     boxShadow: 'inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-void)',
     borderRadius: 0,
-    padding: '16px',
+    padding: '12px',
   };
 
   return (
     <SnesModal onClose={onClose} title="Settings" ariaLabel="Settings" maxWidth={500}>
         <div>
           {/* Audio Settings */}
-          <section style={{ marginBottom: '32px' }}>
+          <section style={{ marginBottom: '20px' }}>
             <h3 className="snes-pixel" style={sectionHeader}>
               {enabled ? <Volume2 size={18} color="var(--snes-magenta)" /> : <VolumeX size={18} color="var(--snes-magenta)" />}
               Audio
             </h3>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {/* Sound Toggle */}
               <div style={{
                 ...insetCard,
@@ -124,7 +124,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   fontSize: '11px',
                   letterSpacing: 0,
                   color: 'var(--snes-ink)'
-                }}>Sound Effects</span>
+                }}>Sound & Music</span>
                 <button
                   onClick={toggleSound}
                   style={{
@@ -155,39 +155,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     transition: 'none'
                   }} />
                 </button>
-              </div>
-
-              {/* Visual FX quality (Pixi neon-mote overlay) */}
-              <div style={{
-                ...insetCard,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between'
-              }}>
-                <span className="snes-pixel" style={{
-                  fontSize: '11px',
-                  letterSpacing: 0,
-                  color: 'var(--snes-ink)'
-                }}>Visual FX</span>
-                <button
-                  onClick={() => { cycleFx(); haptics.light(); }}
-                  className="snes-pixel"
-                  style={{
-                    minWidth: '64px',
-                    minHeight: '44px',
-                    padding: '0 14px',
-                    fontSize: '11px',
-                    textTransform: 'uppercase',
-                    color: fxQuality === 'ultra' ? 'var(--snes-magenta)' : fxQuality === 'high' ? 'var(--snes-green)' : fxQuality === 'low' ? 'var(--snes-gold)' : 'var(--snes-ink-mute)',
-                    backgroundColor: 'var(--snes-bg-3)',
-                    border: '2px solid var(--snes-ink)',
-                    borderRadius: 0,
-                    boxShadow: 'inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-line)',
-                    cursor: 'pointer',
-                    transition: 'none'
-                  }}
-                  aria-label={`Visual effects quality: ${fxQuality}. Tap to change.`}
-                >{fxQuality}</button>
               </div>
 
               {/* Volume Slider */}
@@ -229,6 +196,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   } as React.CSSProperties}
                 />
               </div>
+            </div>
+          </section>
+
+          <section style={{ marginBottom: '20px' }}>
+            <h3 className="snes-pixel" style={sectionHeader}>Graphics</h3>
+            <div style={{ ...insetCard, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span className="snes-pixel" style={{ fontSize: '11px', letterSpacing: 0, color: 'var(--snes-ink)' }}>Visual FX</span>
+              <button
+                onClick={() => { cycleFx(); haptics.light(); }}
+                className="snes-pixel"
+                style={{
+                  minWidth: '64px', minHeight: '44px', padding: '0 14px', fontSize: '11px', textTransform: 'uppercase',
+                  color: fxQuality === 'ultra' ? 'var(--snes-magenta)' : fxQuality === 'high' ? 'var(--snes-green)' : fxQuality === 'low' ? 'var(--snes-gold)' : 'var(--snes-ink-mute)',
+                  backgroundColor: 'var(--snes-bg-3)', border: '2px solid var(--snes-ink)', borderRadius: 0,
+                  boxShadow: 'inset 2px 2px 0 0 var(--snes-edge-lt), inset -2px -2px 0 0 var(--snes-line)',
+                  cursor: 'pointer', transition: 'none'
+                }}
+                aria-label={`Visual effects quality: ${fxQuality}. Tap to change.`}
+              >{fxQuality}</button>
             </div>
           </section>
 

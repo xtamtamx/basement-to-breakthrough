@@ -98,7 +98,7 @@ export const TourView: React.FC<TourViewProps> = ({ onNavigate }) => {
       </div>
 
       {/* City roster */}
-      <div style={{ flex: 1, overflowY: "auto", padding: "12px", paddingBottom: "calc(88px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", gap: "10px" }}>
+      <div style={{ flex: 1, overflowY: "auto", padding: "12px", paddingBottom: "calc(var(--nav-h, 42px) + 8px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", gap: "10px" }}>
         {cities.map((city) => {
           const isCurrent = city.id === currentCityId;
           const unlocked = isCityUnlocked(city);

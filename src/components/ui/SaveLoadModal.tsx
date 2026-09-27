@@ -137,6 +137,12 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
       ariaLabel="Save and load"
       maxWidth={600}
       accent="var(--snes-magenta)"
+      footer={activeTab === 'save' && (
+        <button className="snes-btn" onClick={handleSave} disabled={loading} style={{ width: '100%', minHeight: '44px' }}>
+          <Save size={18} />
+          {loading ? 'Saving...' : 'Save Game'}
+        </button>
+      )}
     >
       <div>
         {/* Tabs */}
@@ -200,7 +206,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
         <div style={{
           flex: 1,
           overflowY: 'auto',
-          padding: '24px'
+          padding: '12px'
         }}>
           {/* Messages */}
           {error && (
@@ -244,19 +250,20 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
             <div>
               {/* Current Game Info */}
               <div className="snes-panel-inset" style={{
-                padding: '20px',
-                marginBottom: '20px'
+                padding: '10px 12px',
+                marginBottom: '12px'
               }}>
                 <h3 className="snes-pixel" style={{
                   fontSize: 'var(--t-sm)',
                   color: 'var(--snes-ink)',
-                  marginBottom: '14px',
+                  margin: '0 0 8px',
                   textTransform: 'uppercase'
                 }}>Current Game</h3>
                 <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(2, 1fr)',
-                  gap: '12px'
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'space-between',
+                  gap: '6px 12px'
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <Calendar size={16} color="var(--snes-ink-dim)" />
@@ -286,7 +293,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
               </div>
 
               {/* Save Name Input */}
-              <div style={{ marginBottom: '20px' }}>
+              <div>
                 <label className="snes-pixel" style={{
                   display: 'block',
                   color: 'var(--snes-ink-dim)',
@@ -316,18 +323,6 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ isOpen, onClose })
                 />
               </div>
 
-              {/* Save Button */}
-              <button
-                className="snes-btn"
-                onClick={handleSave}
-                disabled={loading}
-                style={{
-                  width: '100%'
-                }}
-              >
-                <Save size={18} />
-                {loading ? 'Saving...' : 'Save Game'}
-              </button>
             </div>
           ) : (
             // Load Tab

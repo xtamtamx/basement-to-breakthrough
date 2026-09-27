@@ -23,6 +23,7 @@ import { audio } from "@utils/simpleAudio";
 import { turnResolutionEngine, TurnResult, RunCeremony } from "@game/mechanics/TurnResolutionEngine";
 import { startNewRun } from "@game/mechanics/runLifecycle";
 import { runManager } from "@game/mechanics/RunManager";
+import { STAKE_TIERS } from "@game/mechanics/StakesManager";
 import { RunEndScreen } from "./RunEndScreen";
 import { RunModeSelector } from "./RunModeSelector";
 import { RunEndState } from "@game/constants/runConstants";
@@ -128,6 +129,10 @@ export const MainGameView: React.FC<MainGameViewProps> = ({ onExitToMenu }) => {
   const setPendingEventCard = useGameStore((s) => s.setPendingEventCard);
   const setPendingSynergyOffer = useGameStore((s) => s.setPendingSynergyOffer);
   const currentRound = useGameStore((s) => s.currentRound);
+  const scheduledShows = useGameStore((s) => s.scheduledShows);
+  const maxTurns = runManager.getCurrentRun()?.config.maxTurns;
+  const stakeTier = runManager.getCurrentRun()?.stakeTier;
+  const stake = stakeTier != null ? STAKE_TIERS[stakeTier] : null;
 
   // Close out a milestone synergy offer: clear it, persist the new equipped
   // loadout immediately, and refresh the bar.
@@ -381,7 +386,7 @@ export const MainGameView: React.FC<MainGameViewProps> = ({ onExitToMenu }) => {
       {/* Ultra-Compact Header — neon-punk SNES HUD */}
       <header
         className="snes-bar snes-bar--top flex-shrink-0"
-        style={{ padding: '7px 10px' }}
+        style={{ padding: '3px 10px' }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           {/* Resources */}
@@ -401,10 +406,26 @@ export const MainGameView: React.FC<MainGameViewProps> = ({ onExitToMenu }) => {
             </span>
           </div>
 
-          {/* Current city pin. Single-city demo: always Strong Island (scene flavor). */}
-          <div className="snes-pixel" style={{ flex: 1, minWidth: 0, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', color: 'var(--snes-magenta)', fontSize: '11px', letterSpacing: 0, padding: '0 6px' }}>
-            <PixelIcon name="pin" size={12} style={{ flexShrink: 0 }} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{currentCityName}</span>
+          <div className="snes-pixel game-hud__center">
+            <span className="game-hud__city" title={currentCityName}>
+              <PixelIcon name="pin" size={12} style={{ flexShrink: 0 }} />
+              <span className="game-hud__city-name">{currentCityName}</span>
+            </span>
+            <span className="snes-chip game-hud__turn" title={stake?.blurb}>
+              <span style={{ color: 'var(--snes-ink-dim)' }}>TURN </span>
+              {currentRound}{maxTurns ? `/${maxTurns}` : ''}
+              {stake && stake.tier > 0 && <span className="game-hud__stake"> · {stake.name}</span>}
+            </span>
+            <button
+              type="button"
+              data-tut="next-turn"
+              className={`snes-btn game-hud__next${scheduledShows.length ? '' : ' snes-btn--gold'}`}
+              onClick={() => { void handleNextTurn(); haptics.medium(); }}
+              aria-label={scheduledShows.length ? `Next turn — ${scheduledShows.length} show${scheduledShows.length === 1 ? '' : 's'} booked` : 'Next turn — no shows booked'}
+            >
+              NEXT TURN <PixelIcon name="play" size={11} />
+              {scheduledShows.length > 0 && <span className="game-hud__show-count" aria-hidden>{scheduledShows.length}</span>}
+            </button>
           </div>
 
           {/* Quick Actions */}
@@ -485,7 +506,6 @@ export const MainGameView: React.FC<MainGameViewProps> = ({ onExitToMenu }) => {
       <MobileBottomNav
         currentView={currentView}
         onViewChange={handleViewChange}
-        onNextTurn={handleNextTurn}
       />
 
       {/* Scene-voice toast: acknowledges a DIY↔sellout identity-tier crossing

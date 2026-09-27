@@ -94,7 +94,7 @@ export const ProgressionView: React.FC = () => {
     flex: 1,
     overflowY: 'auto',
     padding: '12px',
-    paddingBottom: 'calc(88px + env(safe-area-inset-bottom))'
+    paddingBottom: 'calc(var(--nav-h, 42px) + 8px + env(safe-area-inset-bottom))'
   };
 
   // Show unlock requirements if not unlocked
@@ -128,7 +128,7 @@ export const ProgressionView: React.FC = () => {
           alignItems: 'center',
           justifyContent: 'center',
           padding: '20px',
-          paddingBottom: 'calc(88px + env(safe-area-inset-bottom))'
+          paddingBottom: 'calc(var(--nav-h, 42px) + 8px + env(safe-area-inset-bottom))'
         }}>
           <div className="snes-panel snes-panel--gold" style={{
             padding: '24px',
