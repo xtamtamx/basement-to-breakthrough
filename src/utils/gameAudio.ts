@@ -221,7 +221,13 @@ class GameAudioManager {
   // over a 4-bar chord progression), synthesized live and scheduled on the
   // audio clock with a look-ahead so loops stay tight and seamless.
   startBackgroundMusic(type: MusicTrackType = "chill") {
-    if (!this.context || !this.enabled || this.isPlayingMusic) return;
+    // Muted: remember which bed SHOULD be playing, so switching Sound back on
+    // starts it — not whatever was playing when Sound was switched off.
+    if (!this.enabled) {
+      this.currentTrackType = type;
+      return;
+    }
+    if (!this.context || this.isPlayingMusic) return;
 
     this.isPlayingMusic = true;
     this.currentTrackType = type;
@@ -501,7 +507,10 @@ class GameAudioManager {
   }
 
   setMusicTrack(type: MusicTrackType) {
-    if (!this.enabled) return;
+    if (!this.enabled) {
+      this.currentTrackType = type; // tier moved while muted — play THIS on unmute
+      return;
+    }
     if (this.isPlayingMusic && this.currentTrackType === type) return;
     if (!this.isPlayingMusic || !this.composedSource) {
       this.stopBackgroundMusic();
