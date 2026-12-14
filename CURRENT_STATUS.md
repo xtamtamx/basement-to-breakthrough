@@ -20,8 +20,8 @@ that migration finished in June 2026.*
   branch build was installed and launched 2026-09-27 and stayed alive
   (WebView loaded, no new crash report). Still no phone taps, screenshots or listening.
 - **Decisions (2026-12-13):** the iPhone silent switch keeps muting the score (no
-  `navigator.audioSession` change; the usual choice for games). Real brand names in event
-  copy get parody names. The pixel-font call (restore vs adopt the fallback) waits for a
+  `navigator.audioSession` change; the usual choice for games). The three flagged brands in event
+  copy now have parody names (Gigantic Records, Bandcramp, a Shill station). The pixel-font call (restore vs adopt the fallback) waits for a
   look at the build on the phone.
 
 ## Health at `4ad9167` (2026-09-26 — historical; current gates are above)

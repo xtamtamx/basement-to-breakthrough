@@ -179,7 +179,7 @@ class EventCardSystem {
       choices: [
         {
           id: 'apply_all',
-          text: 'Submit every band with a pulse and a Bandcamp page',
+          text: 'Submit every band with a pulse and a Bandcramp page',
           effects: [{
             type: 'resource_change',
             target: 'player',
@@ -204,7 +204,7 @@ class EventCardSystem {
     
     this.addEventCard({
       id: 'record_label_scout',
-      name: 'Atlantic Records A&R Rep Googles "What Is Hardcore" During Show',
+      name: 'Gigantic Records A&R Rep Googles "What Is Hardcore" During Show',
       description: 'Witnesses report seeing a confused man in a $3,000 suit frantically texting "These guys are just yelling?" while standing directly in the pit. His assistant was later hospitalized after attempting to crowdsurf in loafers.',
       icon: 'tie',
       type: 'opportunity',
@@ -425,7 +425,7 @@ class EventCardSystem {
     this.addEventCard({
       id: 'perfect_storm',
       name: 'Every Band\'s Van Breaks Down at Same Gas Station, Accidentally Creates Festival',
-      description: 'What started as 17 separate radiator failures has transformed a Shell station into "GasStock." Attendant quoted as saying he "just wanted to close at 10" while reluctantly becoming the event\'s de facto stage manager. Local news already calling it "Woodstock for people with AAA memberships."',
+      description: 'What started as 17 separate radiator failures has transformed a Shill station into "GasStock." Attendant quoted as saying he "just wanted to close at 10" while reluctantly becoming the event\'s de facto stage manager. Local news already calling it "Woodstock for people with AAA memberships."',
       icon: 'energy',
       type: 'legendary',
       rarity: 'legendary',
@@ -475,7 +475,7 @@ class EventCardSystem {
     // --- Added events (v2 content pass) --------------------------------------
     this.addEventCard({
       id: 'bandcamp_friday',
-      name: "Bandcamp Waives Its Cut For 24 Hours; Scene Collectively Pretends It Doesn't Need The Money",
+      name: "Bandcramp Waives Its Cut For 24 Hours; Scene Collectively Pretends It Doesn't Need The Money",
       description: "Every act in town simultaneously drops a 'surprise' live tape at 11:58pm. The servers buckle. The vibes are immaculate.",
       icon: 'money',
       type: 'opportunity',
@@ -704,7 +704,7 @@ class EventCardSystem {
     this.addEventCard({
       id: 'vinyl_repress_shortage',
       name: 'Vinyl Sold Out Before Release; Scene Debates "Authenticity" of Digital Drop',
-      description: 'The 300-copy hand-pressed run was gone in pre-orders within three hours. A 47-post thread erupts over whether a Bandcamp-only drop "defeats the purpose."',
+      description: 'The 300-copy hand-pressed run was gone in pre-orders within three hours. A 47-post thread erupts over whether a Bandcramp-only drop "defeats the purpose."',
       icon: 'vinyl',
       type: 'opportunity',
       rarity: 'uncommon',

@@ -410,7 +410,7 @@ export const SATIRICAL_FACTION_DESCRIPTIONS = {
   DIY_PURISTS: {
     name: "The DIY Purists Collective",
     motto: "No Sponsors, No Masters, No Money",
-    description: "Still arguing about whether using Venmo counts as selling out. Meeting minutes from last gathering reveal 3-hour debate on 'Is Bandcamp too corporate?' (No consensus reached)",
+    description: "Still arguing about whether using Venmo counts as selling out. Meeting minutes from last gathering reveal 3-hour debate on 'Is Bandcramp too corporate?' (No consensus reached)",
     values: "Authenticity über alles, profit is a four-letter word"
   },
   METAL_ELITISTS: {

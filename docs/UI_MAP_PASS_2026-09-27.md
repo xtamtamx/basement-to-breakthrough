@@ -85,7 +85,7 @@ tests (all fail on `4ad9167`). No track, gain, loop or composer change.
    *2026-12-13: the user will decide after looking at the build on the phone.*
 2. **Real brand names in event copy:** "Atlantic Records" (`EventCardSystem.ts:207`),
    plus "Bandcamp" and "Shell" per the in-run reviewer. Parody names wanted.
-   *2026-12-13: the user chose parody names for all three.*
+   *2026-12-13: done — Gigantic Records, Bandcramp, a Shill station (card ids unchanged).*
 3. **Deferred look changes** (need eyes on the phone): sprite palette-snapping,
    the world-edge fade width, scanline/bloom retune, pixel sparkles vs soft motes,
    integer-zoom snapping, the chip font family.
