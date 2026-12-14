@@ -1,7 +1,7 @@
 # City-map wayfinding + menus pass — 2026-09-27
 
-Committed on branch `feat/map-wayfinding-menus` as six area commits on top of `4ad9167` (not pushed,
-no CI; `main` is still `4ad9167` and can fast-forward to the branch).
+Committed on branch `feat/map-wayfinding-menus` as six area commits on top of `4ad9167`, then
+fast-forwarded onto `main` (`755d44c`).
 Built, signed, installed and **launched** on the iPhone 16 Pro (iOS 27.2 beta) on
 2026-09-27 ~14:50; process confirmed alive, no new crash report.
 
@@ -82,8 +82,10 @@ tests (all fail on `4ad9167`). No track, gain, loop or composer change.
    "Press Start 2P" string has rendered in a monospace fallback since June; the
    approved phone-frame passes were judged on that fallback. Restore the real font
    (needs a font download) or adopt the fallback look formally.
+   *2026-12-13: the user will decide after looking at the build on the phone.*
 2. **Real brand names in event copy:** "Atlantic Records" (`EventCardSystem.ts:207`),
    plus "Bandcamp" and "Shell" per the in-run reviewer. Parody names wanted.
+   *2026-12-13: the user chose parody names for all three.*
 3. **Deferred look changes** (need eyes on the phone): sprite palette-snapping,
    the world-edge fade width, scanline/bloom retune, pixel sparkles vs soft motes,
    integer-zoom snapping, the chip font family.
@@ -94,6 +96,8 @@ tests (all fail on `4ad9167`). No track, gain, loop or composer change.
    `suspended` (WebKit may report `interrupted`); map-tap click is an
    `HTMLAudioElement` iOS may not volume-scale; no hysteresis at 30/70; title
    silent after returning from run-end until you tap.
+6. **Silent switch.** *2026-12-13: keep respecting it* — the score is muted when the phone
+   is on silent, and the app sets no audio-session type. Checklist item 12 confirms it.
 
 ## Device listening checklist (for the build installed 2026-09-27)
 

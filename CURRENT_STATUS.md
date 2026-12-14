@@ -4,10 +4,10 @@
 gameplay-arc history. `TASKS.md` / `progress.md` are historical Phase A records —
 that migration finished in June 2026.*
 
-## 2026-09-27 branch `feat/map-wayfinding-menus` — READ THIS FIRST
+## 2026-09-27 map/menus pass (now on `main`) — READ THIS FIRST
 
-- **Six area commits on branch `feat/map-wayfinding-menus`** on top of `4ad9167` (audio, chrome CSS,
-  city map, menus, in-run views, docs). Not pushed, no CI; `main` is still `4ad9167`:
+- **Six area commits** on top of `4ad9167` (audio, chrome CSS, city map, menus, in-run
+  views, docs), fast-forwarded from branch `feat/map-wayfinding-menus` onto `main` (`755d44c`):
   city-map wayfinding layer, City view hand-offs, 48px chrome CSS, menus, in-run
   views, and a muted-path Sound-switch fix. Summary, decisions and the corrected
   device listening checklist: `docs/UI_MAP_PASS_2026-09-27.md`.
@@ -19,8 +19,12 @@ that migration finished in June 2026.*
   of a running app. Fixed in the gitignored native shell (`DEVICE.md` §2b); the
   branch build was installed and launched 2026-09-27 and stayed alive
   (WebView loaded, no new crash report). Still no phone taps, screenshots or listening.
+- **Decisions (2026-12-13):** the iPhone silent switch keeps muting the score (no
+  `navigator.audioSession` change; the usual choice for games). Real brand names in event
+  copy get parody names. The pixel-font call (restore vs adopt the fallback) waits for a
+  look at the build on the phone.
 
-## Health (local `main` = `4ad9167`)
+## Health at `4ad9167` (2026-09-26 — historical; current gates are above)
 
 - `npx tsc -b` 0 errors · `npx eslint .` 0 problems · **428/428 tests** across 48 files ·
   `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 npm run build` green on 2026-09-26.

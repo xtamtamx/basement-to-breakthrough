@@ -81,8 +81,8 @@ Punk attitude lives in the writing, not in grimdark visuals.
 - `capacitor.config.ts` - Native app configuration
 
 ## Current State (2026-09-27)
-- **Later on 2026-09-27:** a map-wayfinding/menus UI pass is committed on branch
-  `feat/map-wayfinding-menus` (six commits on top of `4ad9167`, not pushed; gates green at 466 tests).
+- **Later on 2026-09-27:** a map-wayfinding/menus UI pass is committed (six commits on top
+  of `4ad9167`, fast-forwarded onto `main` = `755d44c`; gates green at 466 tests).
   The iOS 27 SDK needs the UIScene lifecycle or the app dies at launch — see
   `DEVICE.md` §2b. The "uncommitted handoff edits only" note below predates that pass.
 - **Local gates are GREEN:** `npx tsc -b` 0 errors, `npx eslint .` 0 problems,
